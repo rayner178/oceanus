@@ -1,0 +1,42 @@
+version: "3.9"
+
+services:
+  db:
+    image: timescale/timescaledb:latest-pg16
+    environment:
+      POSTGRES_DB: postgres
+      POSTGRES_USER: marine_user
+      POSTGRES_PASSWORD: marine_password
+    ports:
+      - "55432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U marine_user -d postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    volumes:
+      - migration_validation_data:/var/lib/postgresql/data
+
+  tooling:
+    build:
+      context: .
+    environment:
+      APP_ENV: local
+      POSTGRES_SERVER: db
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: marine_user
+      POSTGRES_PASSWORD: marine_password
+      POSTGRES_DB: postgres
+      DATABASE_URL: postgresql+asyncpg://marine_user:marine_password@db:5432/postgres
+      ALEMBIC_DATABASE_URL: postgresql+psycopg://marine_user:marine_password@db:5432/postgres
+    depends_on:
+      db:
+        condition: service_healthy
+    working_dir: /app
+    volumes:
+      - ./:/app
+    profiles:
+      - tooling
+
+volumes:
+  migration_validation_data:

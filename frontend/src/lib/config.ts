@@ -1,0 +1,6 @@
+export const FASTAPI_BASE =
+  process.env.FASTAPI_URL ?? 'http://localhost:8000/api/v1'
+
+export const DEFAULT_ANALYTICS_INDICATOR_ID =
+  process.env.NEXT_PUBLIC_DEFAULT_ANALYTICS_INDICATOR_ID ??
+  '55555555-5555-5555-5555-555555555555'

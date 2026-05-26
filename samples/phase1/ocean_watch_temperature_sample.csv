@@ -1,0 +1,6 @@
+sensor_serial_number,indicator_code,methodology_code,unit_code,observed_at,numeric_value,quality_flag,payload
+OW-TEMP-001,WATER_TEMP,OW-TEMP-METHOD,celsius,2026-05-01T12:00:00Z,28.4,verified,"{""source"":""seed-sample"",""depth_m"":5}"
+OW-TEMP-001,WATER_TEMP,OW-TEMP-METHOD,celsius,2026-05-01T13:00:00Z,28.7,verified,"{""source"":""seed-sample"",""depth_m"":5}"
+OW-TEMP-001,WATER_TEMP,OW-TEMP-METHOD,celsius,2026-05-01T14:00:00Z,29.0,verified,"{""source"":""seed-sample"",""depth_m"":5}"
+OW-TEMP-001,WATER_TEMP,OW-TEMP-METHOD,celsius,2026-05-01T15:00:00Z,29.3,verified,"{""source"":""seed-sample"",""depth_m"":5}"
+OW-TEMP-001,WATER_TEMP,OW-TEMP-METHOD,celsius,2026-05-01T16:00:00Z,29.1,verified,"{""source"":""seed-sample"",""depth_m"":5}"
