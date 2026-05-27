@@ -1,23 +1,30 @@
 'use client'
 
-import { useState, useCallback } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useState, useEffect, useCallback } from 'react'
 import { useDropzone } from 'react-dropzone'
-import Link from 'next/link'
-import { format } from 'date-fns'
+import EmptyState from '@/components/ui/EmptyState'
+import ErrorState from '@/components/ui/ErrorState'
+import { 
+  LineChart, 
+  Upload, 
+  FileCode, 
+  Filter, 
+  Plus, 
+  X, 
+  Loader2, 
+  Tag, 
+  ExternalLink 
+} from 'lucide-react'
 
 interface Chart {
   id: string
   title: string
-  description?: string
-  chart_type: 'png' | 'svg' | 'html' | 'pdf'
+  description: string | null
+  chart_type: 'png' | 'svg' | 'html' | 'pdf' | string
   storage_url: string
-  signed_url?: string
-  file_size_bytes: number
-  file_hash: string
   tags: string[]
-  dataset_id?: string
-  r_package?: string
+  dataset_id: string | null
+  r_package: string | null
   is_interactive: boolean
   created_at: string
 }
@@ -25,543 +32,399 @@ interface Chart {
 interface Dataset {
   id: string
   name: string
-  code: string
 }
 
-export default function ScientificChartsGallery() {
-  const queryClient = useQueryClient()
-  const [isUploadModalOpen, setIsUploadModalOpen] = useState(false)
-  const [duplicateMessage, setDuplicateMessage] = useState<string | null>(null)
+export default function ScientificChartsPage() {
+  const [charts, setCharts] = useState<Chart[]>([])
+  const [datasets, setDatasets] = useState<Dataset[]>([])
 
-  // Filters State
-  const [filterType, setFilterType] = useState<string>('')
-  const [filterTag, setFilterTag] = useState<string>('')
-  const [filterDataset, setFilterDataset] = useState<string>('')
-  const [dateFrom, setDateFrom] = useState<string>('')
-  const [dateTo, setDateTo] = useState<string>('')
+  // Filters
+  const [filterType, setFilterType] = useState<string>('all')
+  const [filterTag, setFilterTag] = useState<string>('all')
+  
+  // UI states
+  const [loading, setLoading] = useState<boolean>(true)
+  const [error, setError] = useState<string | null>(null)
+  
+  // Modal states
+  const [showUploadModal, setShowUploadModal] = useState<boolean>(false)
+  const [selectedChart, setSelectedChart] = useState<Chart | null>(null)
 
-  // Upload Form State
+  // Upload form states
+  const [uploading, setUploading] = useState<boolean>(false)
+  const [formTitle, setFormTitle] = useState<string>('')
+  const [formDescription, setFormDescription] = useState<string>('')
+  const [formRPackage, setFormRPackage] = useState<string>('ggplot2')
+  const [formDatasetId, setFormDatasetId] = useState<string>('')
+  const [formTags, setFormTags] = useState<string>('')
   const [uploadFile, setUploadFile] = useState<File | null>(null)
-  const [uploadTitle, setUploadTitle] = useState('')
-  const [uploadDescription, setUploadDescription] = useState('')
-  const [uploadTags, setUploadTags] = useState('')
-  const [uploadDatasetId, setUploadDatasetId] = useState('')
-  const [uploadRPackage, setUploadRPackage] = useState('')
-  const [detectedType, setDetectedType] = useState<string>('')
+  const [uploadError, setUploadError] = useState<string | null>(null)
 
-  // Fetch unique tags for filtering
-  const { data: uniqueTags = [] } = useQuery<string[]>({
-    queryKey: ['chart-tags'],
-    queryFn: async () => {
-      const res = await fetch('/api/charts/tags')
-      if (!res.ok) throw new Error('Failed to fetch tags')
-      return res.json()
-    }
-  })
-
-  // Fetch organization datasets for filter and select
-  const { data: datasets = [] } = useQuery<Dataset[]>({
-    queryKey: ['datasets'],
-    queryFn: async () => {
-      const res = await fetch('/api/ingestion/sites') // Fallback endpoint or direct sites list
-      // Let's return mock datasets if fetch fails or is empty for a premium experience
-      const mockDatasets = [
-        { id: '11111111-1111-1111-1111-111111111111', name: 'Temperatura Superficial del Caribe', code: 'TEMP-CARIBE' },
-        { id: '22222222-2222-2222-2222-222222222222', name: 'Salinidad y Nutrientes del arrecife', code: 'SAL-REEF' },
-        { id: '33333333-3333-3333-3333-333333333333', name: 'Corrientes Glover\'s Atoll', code: 'CURR-GLOVERS' }
-      ]
+  // Load datasets for upload form
+  useEffect(() => {
+    async function loadDatasets() {
       try {
-        const fetchRes = await fetch('/api/ingestion/datasets')
-        if (fetchRes.ok) {
-          const fetched = await fetchRes.json()
-          return fetched.length > 0 ? fetched : mockDatasets
+        const res = await fetch('/api/datasets')
+        if (res.ok) {
+          const data = await res.json()
+          setDatasets(data || [])
         }
-      } catch (e) {
-        // Ignore and return mock
+      } catch (err) {
+        console.error('Error loading datasets:', err)
       }
-      return mockDatasets
     }
-  })
+    loadDatasets()
+  }, [])
 
-  // Fetch charts with active filters
-  const { data: charts = [], isLoading, refetch } = useQuery<Chart[]>({
-    queryKey: ['charts', filterType, filterTag, filterDataset, dateFrom, dateTo],
-    queryFn: async () => {
-      const params = new URLSearchParams()
-      if (filterType) params.append('chart_type', filterType)
-      if (filterTag) params.append('tags', filterTag)
-      if (filterDataset) params.append('dataset_id', filterDataset)
-      if (dateFrom) params.append('date_from', new Date(dateFrom).toISOString())
-      if (dateTo) params.append('date_to', new Date(dateTo).toISOString())
-
-      const res = await fetch(`/api/charts?${params.toString()}`)
-      if (!res.ok) throw new Error('Failed to fetch charts')
-      return res.json()
+  // Load charts list
+  const loadChartsList = async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const res = await fetch('/api/charts')
+      if (!res.ok) throw new Error('Error al cargar la galería de gráficos.')
+      const data = await res.json()
+      setCharts(data || [])
+    } catch (err: any) {
+      setError(err.message || 'Error de conexión.')
+    } finally {
+      setLoading(false)
     }
-  })
+  }
 
-  // Delete Mutation
-  const deleteMutation = useMutation({
-    mutationFn: async (id: string) => {
-      const res = await fetch(`/api/charts/${id}`, { method: 'DELETE' })
-      if (!res.ok) {
-        const err = await res.json()
-        throw new Error(err.error || 'Failed to delete chart')
-      }
-      return res.json()
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['charts'] })
-      queryClient.invalidateQueries({ queryKey: ['chart-tags'] })
-    },
-    onError: (err: any) => {
-      alert(err.message)
-    }
-  })
+  useEffect(() => {
+    loadChartsList()
+  }, [])
 
-  // Upload Mutation
-  const uploadMutation = useMutation({
-    mutationFn: async () => {
-      if (!uploadFile) throw new Error('Please select a file to upload')
-      const formData = new FormData()
-      formData.append('file', uploadFile)
-      formData.append('title', uploadTitle)
-      formData.append('description', uploadDescription)
-      if (uploadTags) {
-        const parsedTags = uploadTags.split(',').map(t => t.trim()).filter(Boolean)
-        formData.append('tags', JSON.stringify(parsedTags))
-      }
-      if (uploadDatasetId) {
-        formData.append('dataset_id', uploadDatasetId)
-      }
-      if (uploadRPackage) {
-        formData.append('r_package', uploadRPackage)
-      }
-      formData.append('is_interactive', String(detectedType === 'html'))
-
-      const res = await fetch('/api/charts/route', { //bff route
-        method: 'POST',
-        body: formData,
-      })
-
-      // Try actual BFF router `/api/charts` if `/api/charts/route` is a placeholder name
-      const targetUrl = res.status === 404 ? '/api/charts' : '/api/charts/route'
-      const actualRes = res.status === 404 ? await fetch('/api/charts', { method: 'POST', body: formData }) : res
-
-      if (!actualRes.ok) {
-        const errorData = await actualRes.json().catch(() => ({ error: 'Upload failed' }))
-        throw new Error(errorData.error || 'Upload failed')
-      }
-
-      const isDuplicate = actualRes.headers.get('X-Duplicate') === 'true'
-      const data = await actualRes.json()
-      return { data, isDuplicate }
-    },
-    onSuccess: (result) => {
-      queryClient.invalidateQueries({ queryKey: ['charts'] })
-      queryClient.invalidateQueries({ queryKey: ['chart-tags'] })
-      setIsUploadModalOpen(false)
-      // Reset form
-      setUploadFile(null)
-      setUploadTitle('')
-      setUploadDescription('')
-      setUploadTags('')
-      setUploadDatasetId('')
-      setUploadRPackage('')
-      setDetectedType('')
-
-      if (result.isDuplicate) {
-        setDuplicateMessage('¡Gráfico duplicado detectado! Se recuperó la versión almacenada anteriormente.')
-        setTimeout(() => setDuplicateMessage(null), 6000)
-      }
-    },
-    onError: (err: any) => {
-      alert(err.message)
-    }
-  })
-
-  // Drag & Drop configuration
+  // Dropzone file selection
   const onDrop = useCallback((acceptedFiles: File[]) => {
     if (acceptedFiles.length > 0) {
-      const file = acceptedFiles[0]
-      setUploadFile(file)
-      
-      // Auto fill title if empty
-      const baseName = file.name.substring(0, file.name.lastIndexOf('.')) || file.name
-      setUploadTitle(prev => prev || baseName)
-
-      // Auto detect type
-      const mime = file.type
-      const ext = file.name.split('.').pop()?.toLowerCase()
-      if (mime === 'image/png' || ext === 'png') {
-        setDetectedType('png')
-      } else if (mime === 'image/svg+xml' || ext === 'svg') {
-        setDetectedType('svg')
-      } else if (mime === 'text/html' || ext === 'html') {
-        setDetectedType('html')
-      } else if (mime === 'application/pdf' || ext === 'pdf') {
-        setDetectedType('pdf')
-      } else {
-        setDetectedType('')
+      setUploadFile(acceptedFiles[0])
+      setUploadError(null)
+      // Auto-set title from file name if empty
+      if (!formTitle) {
+        const nameWithoutExt = acceptedFiles[0].name.split('.').slice(0, -1).join('.')
+        setFormTitle(nameWithoutExt)
       }
     }
-  }, [])
+  }, [formTitle])
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
-    maxFiles: 1,
+    multiple: false,
     accept: {
       'image/png': ['.png'],
       'image/svg+xml': ['.svg'],
       'text/html': ['.html'],
-      'application/pdf': ['.pdf'],
+      'application/pdf': ['.pdf']
     }
   })
 
+  // Submit chart upload
+  const handleUploadSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!uploadFile) {
+      setUploadError('Por favor selecciona un archivo de gráfico.')
+      return
+    }
+
+    setUploading(true)
+    setUploadError(null)
+    try {
+      const formData = new FormData()
+      formData.append('title', formTitle)
+      formData.append('description', formDescription)
+      formData.append('r_package', formRPackage)
+      if (formDatasetId) formData.append('dataset_id', formDatasetId)
+      
+      // Parse comma separated tags to list
+      const parsedTags = formTags.split(',').map(t => t.trim()).filter(t => t)
+      formData.append('tags', JSON.stringify(parsedTags))
+      formData.append('file', uploadFile)
+
+      const response = await fetch('/api/charts', {
+        method: 'POST',
+        body: formData
+      })
+
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({ error: 'Error al subir el gráfico.' }))
+        throw new Error(errData.error || 'Fallo en la subida.')
+      }
+
+      // Success cleanup
+      setShowUploadModal(false)
+      setFormTitle('')
+      setFormDescription('')
+      setFormTags('')
+      setFormDatasetId('')
+      setUploadFile(null)
+      
+      // Reload list
+      await loadChartsList()
+    } catch (err: any) {
+      setUploadError(err.message || 'Error durante la subida.')
+    } finally {
+      setUploading(false)
+    }
+  }
+
+  // Get unique tags across all charts for filter
+  const allTags = Array.from(new Set(charts.flatMap(c => c.tags || [])))
+
+  // Filter charts
+  const filteredCharts = charts.filter(chart => {
+    if (filterType !== 'all' && chart.chart_type.toLowerCase() !== filterType.toLowerCase()) {
+      return false
+    }
+    if (filterTag !== 'all' && !(chart.tags || []).includes(filterTag)) {
+      return false
+    }
+    return true
+  })
+
+  // R code snippet guide for EmptyState
+  const rSnippet = `
+# Genera y exporta gráficos de R a la plataforma
+library(ggplot2)
+library(plotly)
+
+# 1. Gráfico estático (PNG / SVG)
+p <- ggplot(mtcars, aes(wt, mpg)) + geom_point(color="#0F6E56")
+ggsave("plot.png", plot = p, width = 6, height = 4, dpi = 300)
+
+# 2. Gráfico interactivo (HTML)
+htmlwidgets::saveWidget(ggplotly(p), "plot.html")
+  `.trim()
+
   return (
-    <div className="flex-1 p-6 md:p-8 space-y-6 font-sans">
-      {/* Banner / Toast message for duplicate check */}
-      {duplicateMessage && (
-        <div className="fixed top-6 right-6 bg-teal-50 border border-teal-200 text-teal-800 px-4 py-3.5 rounded-xl shadow-lg flex items-center gap-3 z-50 animate-slide-in">
-          <div className="w-8 h-8 rounded-full bg-teal-500/10 flex items-center justify-center text-teal-500">
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-          </div>
-          <div>
-            <p className="text-xs font-bold">{duplicateMessage}</p>
-          </div>
-          <button onClick={() => setDuplicateMessage(null)} className="text-teal-400 hover:text-teal-600 ml-2">
-            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-          </button>
-        </div>
-      )}
-
-      {/* Header section */}
-      <header className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <main className="p-6 md:p-8 flex-1 bg-[#F9FAFB] flex flex-col">
+      {/* Title Header */}
+      <div className="flex items-center justify-between mb-8">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-            Gráficos Científicos R
-          </h2>
-          <p className="text-slate-500 text-sm mt-0.5">Galería integrada de análisis oceanográfico, mapas de calor y visualizaciones.</p>
+          <h1 className="text-xl font-bold text-gray-900 leading-none">Gráficos Científicos</h1>
+          <p className="text-xs text-gray-400 font-semibold mt-1">Biblioteca y análisis visual integrado desde R y ggplot2</p>
         </div>
-
+        
         <button
-          onClick={() => setIsUploadModalOpen(true)}
-          className="self-start sm:self-auto px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl text-sm flex items-center gap-2 shadow-md shadow-blue-500/20 active:scale-95 transition-transform"
+          onClick={() => setShowUploadModal(true)}
+          className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-[#0F6E56] hover:bg-[#0c5744] active:bg-[#094132] rounded-lg transition-colors shadow-sm cursor-pointer"
         >
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
-          </svg>
-          Subir gráfico
+          <Plus className="w-4 h-4" />
+          Subir Gráfico R
         </button>
-      </header>
+      </div>
 
-      {/* Filters Bar */}
-      <section className="bg-white rounded-2xl border border-slate-200/60 p-5 shadow-sm space-y-4">
-        <div className="flex items-center gap-2 pb-2 border-b border-slate-100 text-slate-700 font-bold text-xs uppercase tracking-wider">
-          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
-          </svg>
-          Filtros de Búsqueda
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-          {/* Tipo de Gráfico */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-500 mb-1.5">Tipo de visualización</label>
+      {/* Filter Bar */}
+      {charts.length > 0 && (
+        <div className="bg-white p-5 rounded-[12px] shadow-[0_1px_3px_rgba(0,0,0,0.03)] border border-gray-100/60 mb-8 flex flex-col sm:flex-row gap-4">
+          <div className="flex-1 sm:max-w-xs">
+            <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+              <Filter className="w-3 h-3 text-gray-400" />
+              Tipo de Gráfico
+            </label>
             <select
               value={filterType}
               onChange={(e) => setFilterType(e.target.value)}
-              className="w-full text-slate-700 bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-blue-500/25 outline-none transition-all"
+              className="w-full bg-[#F9FAFB] border border-gray-200/80 px-3.5 py-2 rounded-lg text-xs font-semibold text-gray-600 focus:outline-none focus:ring-1 focus:ring-[#0F6E56]"
             >
-              <option value="">Todos los tipos</option>
-              <option value="png">Static Image (PNG)</option>
-              <option value="svg">Vector Graphic (SVG)</option>
-              <option value="html">Interactive HTML</option>
-              <option value="pdf">Document View (PDF)</option>
+              <option value="all">Todos los tipos</option>
+              <option value="png">Imágenes estáticas (PNG)</option>
+              <option value="svg">Vectoriales (SVG)</option>
+              <option value="html">Interactivos (HTML / Plotly)</option>
+              <option value="pdf">Documentos científicos (PDF)</option>
             </select>
           </div>
 
-          {/* Tags */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-500 mb-1.5">Etiqueta (Tag)</label>
+          <div className="flex-1 sm:max-w-xs">
+            <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+              <Tag className="w-3 h-3 text-gray-400" />
+              Filtrar por Etiqueta
+            </label>
             <select
               value={filterTag}
               onChange={(e) => setFilterTag(e.target.value)}
-              className="w-full text-slate-700 bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-blue-500/25 outline-none transition-all"
+              className="w-full bg-[#F9FAFB] border border-gray-200/80 px-3.5 py-2 rounded-lg text-xs font-semibold text-gray-600 focus:outline-none focus:ring-1 focus:ring-[#0F6E56]"
             >
-              <option value="">Todas las etiquetas</option>
-              {uniqueTags.map(tag => (
+              <option value="all">Todas las etiquetas</option>
+              {allTags.map(tag => (
                 <option key={tag} value={tag}>{tag}</option>
               ))}
             </select>
           </div>
-
-          {/* Dataset */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-500 mb-1.5">Dataset de origen</label>
-            <select
-              value={filterDataset}
-              onChange={(e) => setFilterDataset(e.target.value)}
-              className="w-full text-slate-700 bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-blue-500/25 outline-none transition-all"
-            >
-              <option value="">Todos los datasets</option>
-              {datasets.map(ds => (
-                <option key={ds.id} value={ds.id}>{ds.name} ({ds.code})</option>
-              ))}
-            </select>
-          </div>
-
-          {/* Fecha Desde */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-500 mb-1.5">Desde</label>
-            <input
-              type="date"
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-              className="w-full text-slate-700 bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-blue-500/25 outline-none transition-all"
-            />
-          </div>
-
-          {/* Fecha Hasta */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-500 mb-1.5">Hasta</label>
-            <input
-              type="date"
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              className="w-full text-slate-700 bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2 text-xs focus:ring-2 focus:ring-blue-500/25 outline-none transition-all"
-            />
-          </div>
         </div>
-      </section>
+      )}
 
-      {/* Grid List Section */}
-      {isLoading ? (
-        <div className="flex items-center justify-center py-20">
-          <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+      {/* Main Display Area */}
+      {error ? (
+        <ErrorState message={error} onRetry={loadChartsList} />
+      ) : loading && charts.length === 0 ? (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 animate-pulse">
+          {Array.from({ length: 3 }).map((_, idx) => (
+            <div key={idx} className="bg-white rounded-xl border border-gray-100 p-5 h-64 flex flex-col justify-between">
+              <div className="h-4 bg-gray-100 rounded w-24 mb-2"></div>
+              <div className="h-32 bg-gray-50 rounded w-full"></div>
+              <div className="h-4 bg-gray-100 rounded w-16 mt-2"></div>
+            </div>
+          ))}
         </div>
       ) : charts.length === 0 ? (
-        <div className="bg-white rounded-2xl border border-slate-200/60 p-16 text-center shadow-sm">
-          <div className="w-16 h-16 bg-blue-50 text-blue-500 rounded-2xl flex items-center justify-center mx-auto mb-4">
-            <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z" />
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z" />
-            </svg>
-          </div>
-          <h3 className="text-base font-bold text-slate-800">No se encontraron gráficos</h3>
-          <p className="text-slate-500 text-xs mt-1 max-w-sm mx-auto">Sube un gráfico de R (ggplot2, plotly) o cambia los filtros de búsqueda para ver resultados.</p>
-        </div>
+        <EmptyState
+          title="No hay gráficos registrados"
+          description="Sube gráficos generados desde R (.PNG, .SVG, .HTML, .PDF) para compartirlos con el equipo científico."
+          action={
+            <div className="text-left bg-gray-50 border border-gray-200 rounded-xl p-5 max-w-lg mx-auto overflow-x-auto shadow-inner">
+              <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block mb-2">Instrucciones R</span>
+              <pre className="text-[10px] text-slate-700 font-mono leading-relaxed select-all">
+                {rSnippet}
+              </pre>
+            </div>
+          }
+        />
+      ) : filteredCharts.length === 0 ? (
+        <EmptyState 
+          title="Sin resultados" 
+          description="Ningún gráfico coincide con los filtros aplicados." 
+        />
       ) : (
-        <section className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {charts.map((chart) => (
-            <div key={chart.id} className="bg-white rounded-2xl border border-slate-200/60 shadow-sm flex flex-col justify-between overflow-hidden hover:shadow-md transition-shadow group">
-              {/* Visual Card Top */}
-              <div className="h-56 bg-slate-50 relative border-b border-slate-100 overflow-hidden flex items-center justify-center">
-                {/* PNG or SVG rendering */}
-                {(chart.chart_type === 'png' || chart.chart_type === 'svg') && chart.signed_url ? (
-                  <img
-                    src={chart.signed_url}
-                    alt={chart.title}
-                    className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {filteredCharts.map(chart => (
+            <div 
+              key={chart.id}
+              onClick={() => setSelectedChart(chart)}
+              className="bg-white rounded-[12px] shadow-[0_1px_3px_rgba(0,0,0,0.03)] hover:shadow-[0_8px_24px_rgba(0,0,0,0.05)] border border-gray-100 overflow-hidden flex flex-col justify-between cursor-pointer transition-all duration-200 h-72"
+            >
+              {/* Chart Thumbnail preview based on type */}
+              <div className="bg-gray-50/50 flex-1 flex items-center justify-center p-4 border-b border-gray-100/50 overflow-hidden">
+                {chart.chart_type === 'png' || chart.chart_type === 'svg' ? (
+                  <img 
+                    src={chart.storage_url} 
+                    alt={chart.title} 
+                    className="max-h-full max-w-full object-contain rounded"
                   />
-                ) : chart.chart_type === 'html' ? (
-                  /* Interactive HTML Placeholder Card */
-                  <div className="absolute inset-0 bg-gradient-to-br from-indigo-900 to-slate-900 flex flex-col items-center justify-center p-6 text-center select-none">
-                    {/* Glowing grid effect in background */}
-                    <div className="absolute inset-0 opacity-10 bg-[linear-gradient(to_right,#808080_1px,transparent_1px),linear-gradient(to_bottom,#808080_1px,transparent_1px)] bg-[size:14px_24px]"></div>
-                    <div className="w-14 h-14 rounded-2xl bg-indigo-500/10 border border-indigo-400/20 text-indigo-400 flex items-center justify-center animate-pulse mb-3 z-10">
-                      <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
-                      </svg>
-                    </div>
-                    <span className="px-2.5 py-1 text-[10px] font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 rounded-full uppercase tracking-wider mb-2 z-10 flex items-center gap-1.5">
-                      <span className="w-1.5 h-1.5 bg-indigo-400 rounded-full animate-ping"></span>
-                      Interactivo
-                    </span>
-                    <p className="text-slate-400 text-[11px] font-medium max-w-xs z-10">Se requiere abrir la vista detallada para cargar el dashboard dinámico.</p>
-                  </div>
                 ) : (
-                  /* PDF Document Placeholder Card */
-                  <div className="absolute inset-0 bg-gradient-to-tr from-slate-100 to-slate-200 flex flex-col items-center justify-center p-6 text-center select-none">
-                    <div className="w-14 h-14 rounded-2xl bg-red-500/10 border border-red-400/20 text-red-500 flex items-center justify-center mb-3">
-                      <svg className="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
-                      </svg>
-                    </div>
-                    <span className="px-2.5 py-1 text-[10px] font-bold bg-red-500/20 text-red-700 border border-red-400/30 rounded-full uppercase tracking-wider mb-2">
-                      Documento PDF
+                  <div className="flex flex-col items-center text-gray-400 gap-2">
+                    <FileCode className="w-10 h-10 stroke-[1.2]" />
+                    <span className="text-[10px] font-bold uppercase tracking-wider">
+                      Interactive {chart.chart_type}
                     </span>
-                    <p className="text-slate-500 text-[11px] font-medium">Haga clic en ver o descargar para abrir el PDF completo.</p>
-                  </div>
-                )}
-
-                {/* Badge for Type overlay */}
-                <div className="absolute top-4 left-4 bg-white/90 backdrop-blur-sm border border-slate-200 px-2.5 py-1 rounded-lg text-[9px] font-bold uppercase tracking-wider text-slate-700 shadow-sm">
-                  {chart.chart_type}
-                </div>
-                {chart.r_package && (
-                  <div className="absolute top-4 right-4 bg-slate-900/80 text-white border border-slate-800 px-2.5 py-1 rounded-lg text-[9px] font-bold tracking-wide shadow-sm">
-                    {chart.r_package}
                   </div>
                 )}
               </div>
 
-              {/* Details Bottom */}
-              <div className="p-5 space-y-4">
-                <div className="space-y-1">
-                  <h3 className="text-base font-bold text-slate-900 leading-tight group-hover:text-blue-600 transition-colors">{chart.title}</h3>
-                  {chart.description && (
-                    <p className="text-xs text-slate-500 line-clamp-2 leading-relaxed">{chart.description}</p>
-                  )}
+              {/* Title & Info */}
+              <div className="p-4">
+                <div className="flex justify-between items-start gap-2">
+                  <h3 className="text-xs font-bold text-gray-800 line-clamp-1">{chart.title}</h3>
+                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded uppercase border border-[#0F6E56]/20 bg-[#0F6E56]/5 text-[#0F6E56] shrink-0">
+                    {chart.chart_type}
+                  </span>
                 </div>
+                
+                {chart.r_package && (
+                  <span className="text-[9px] text-gray-400 font-semibold block mt-1.5">
+                    Paquete: <span className="text-gray-600">{chart.r_package}</span>
+                  </span>
+                )}
 
-                {/* Pills */}
-                {chart.tags && chart.tags.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {chart.tags.map(tag => (
-                      <span key={tag} className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold border border-slate-200/50">
-                        #{tag}
+                {/* Tags */}
+                {chart.tags?.length > 0 && (
+                  <div className="flex flex-wrap gap-1 mt-2.5">
+                    {chart.tags.slice(0, 3).map(tag => (
+                      <span key={tag} className="text-[9px] bg-gray-50 text-gray-500 font-semibold px-2 py-0.5 rounded border border-gray-100">
+                        {tag}
                       </span>
                     ))}
                   </div>
                 )}
-
-                {/* Meta details footer */}
-                <div className="pt-3.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-400 font-semibold">
-                  <div className="flex items-center gap-1.5">
-                    <div className="w-5 h-5 rounded-full bg-slate-200 flex items-center justify-center text-slate-600 font-bold text-[9px]">
-                      ML
-                    </div>
-                    <span>Cargado el {format(new Date(chart.created_at), 'dd MMM yyyy')}</span>
-                  </div>
-                  <span>{(chart.file_size_bytes / 1024).toFixed(1)} KB</span>
-                </div>
-
-                {/* Card Actions */}
-                <div className="pt-2 flex items-center justify-between gap-3">
-                  <Link
-                    href={`/charts/${chart.id}`}
-                    className="flex-1 text-center py-2 bg-slate-50 hover:bg-slate-100 hover:text-slate-800 text-slate-600 border border-slate-200 text-xs font-semibold rounded-lg transition-colors active:scale-[0.98]"
-                  >
-                    Ver detalle
-                  </Link>
-
-                  {chart.signed_url && (
-                    <a
-                      href={chart.signed_url}
-                      download
-                      className="flex-1 text-center py-2 bg-slate-50 hover:bg-slate-100 hover:text-slate-800 text-slate-600 border border-slate-200 text-xs font-semibold rounded-lg transition-colors active:scale-[0.98]"
-                    >
-                      Descargar
-                    </a>
-                  )}
-
-                  <button
-                    onClick={() => {
-                      if (confirm('¿Está seguro de que desea eliminar este gráfico?')) {
-                        deleteMutation.mutate(chart.id)
-                      }
-                    }}
-                    disabled={deleteMutation.isPending}
-                    className="px-3 py-2 bg-red-50 hover:bg-red-100 text-red-600 rounded-lg text-xs font-semibold border border-red-200/40 active:scale-95 transition-transform"
-                  >
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                    </svg>
-                  </button>
-                </div>
               </div>
             </div>
           ))}
-        </section>
+        </div>
       )}
 
-      {/* Upload Modal overlay */}
-      {isUploadModalOpen && (
-        <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4 z-50 animate-fade-in">
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6 md:p-8 space-y-6 animate-scale-up">
-            <div className="flex justify-between items-center pb-3.5 border-b border-slate-100">
-              <h3 className="text-lg font-bold text-slate-900">Subir visualización R</h3>
-              <button
-                onClick={() => setIsUploadModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 p-1.5 hover:bg-slate-100 rounded-lg transition-colors"
+      {/* 1. Upload Modal */}
+      {showUploadModal && (
+        <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50 animate-in fade-in duration-200">
+          <div className="bg-white rounded-[12px] shadow-2xl w-full max-w-lg p-6 flex flex-col gap-5 max-h-[90vh] overflow-y-auto animate-in zoom-in-95 duration-200">
+            <div className="flex justify-between items-center border-b border-gray-100 pb-3">
+              <h3 className="text-sm font-bold text-gray-800 uppercase tracking-wider flex items-center gap-2">
+                <Plus className="w-4 h-4 text-[#0F6E56]" />
+                Registrar Gráfico de R
+              </h3>
+              <button 
+                onClick={() => setShowUploadModal(false)}
+                className="p-1 hover:bg-gray-100 rounded-lg text-gray-400 hover:text-gray-600 cursor-pointer"
               >
-                <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
-                </svg>
+                <X className="w-4 h-4" />
               </button>
             </div>
 
-            {/* Drag and Drop Box */}
-            <div
-              {...getRootProps()}
-              className={`border-2 border-dashed rounded-xl p-8 text-center cursor-pointer transition-colors ${
-                isDragActive
-                  ? 'border-blue-500 bg-blue-50/50'
-                  : 'border-slate-300 hover:border-blue-500 hover:bg-slate-50'
-              }`}
-            >
-              <input {...getInputProps()} />
-              {uploadFile ? (
-                <div className="space-y-1">
-                  <p className="text-sm font-bold text-blue-600 truncate">{uploadFile.name}</p>
-                  <p className="text-[10px] text-slate-400 font-semibold uppercase">
-                    {(uploadFile.size / 1024).toFixed(1)} KB • {detectedType || 'Tipo desconocido'}
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  <div className="w-12 h-12 rounded-full bg-blue-50 text-blue-500 flex items-center justify-center mx-auto mb-1">
-                    <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
-                    </svg>
-                  </div>
-                  <p className="text-slate-700 text-sm font-semibold">Arrastra un archivo aquí o haz clic para explorar</p>
-                  <p className="text-slate-450 text-[11px] font-medium">Soporta PNG, SVG, HTML (plotly widgets) y PDF hasta 10MB</p>
+            <form onSubmit={handleUploadSubmit} className="space-y-4">
+              {uploadError && (
+                <div className="bg-rose-50 border border-rose-100 rounded-lg p-3 text-xs text-rose-600 font-medium">
+                  {uploadError}
                 </div>
               )}
-            </div>
 
-            {/* Form Fields */}
-            <div className="space-y-4 text-xs font-semibold text-slate-700">
-              {/* Title */}
+              {/* Title input */}
               <div>
-                <label className="block text-slate-500 mb-1.5">Título del gráfico <span className="text-red-500">*</span></label>
+                <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">
+                  Título del Gráfico
+                </label>
                 <input
                   type="text"
                   required
-                  placeholder="ej. Temperatura Superficial Glover's Reef"
-                  value={uploadTitle}
-                  onChange={(e) => setUploadTitle(e.target.value)}
-                  className="w-full text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 outline-none focus:ring-2 focus:ring-blue-500/20"
+                  value={formTitle}
+                  onChange={(e) => setFormTitle(e.target.value)}
+                  placeholder="ej: Monitoreo de Temperatura de Coral"
+                  className="w-full bg-[#F9FAFB] border border-gray-200/80 px-3.5 py-2 rounded-lg text-xs font-semibold text-gray-600 focus:outline-none focus:ring-1 focus:ring-[#0F6E56]"
                 />
               </div>
 
-              {/* Description */}
+              {/* Description input */}
               <div>
-                <label className="block text-slate-500 mb-1.5">Descripción</label>
+                <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">
+                  Descripción
+                </label>
                 <textarea
-                  placeholder="Añada contexto adicional o explicaciones científicas del gráfico..."
-                  value={uploadDescription}
-                  onChange={(e) => setUploadDescription(e.target.value)}
-                  rows={3}
-                  className="w-full text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 outline-none focus:ring-2 focus:ring-blue-500/20 font-medium leading-relaxed resize-none"
+                  value={formDescription}
+                  onChange={(e) => setFormDescription(e.target.value)}
+                  placeholder="ej: Análisis estacional mediante regresión spline..."
+                  rows={2}
+                  className="w-full bg-[#F9FAFB] border border-gray-200/80 px-3.5 py-2 rounded-lg text-xs font-semibold text-gray-600 focus:outline-none focus:ring-1 focus:ring-[#0F6E56]"
                 />
               </div>
 
-              {/* Dataset + R Package */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Dataset */}
+              <div className="grid grid-cols-2 gap-4">
+                {/* R Package */}
                 <div>
-                  <label className="block text-slate-500 mb-1.5">Dataset asociado</label>
+                  <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">
+                    Paquete de R
+                  </label>
                   <select
-                    value={uploadDatasetId}
-                    onChange={(e) => setUploadDatasetId(e.target.value)}
-                    className="w-full text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 outline-none focus:ring-2 focus:ring-blue-500/20 font-medium"
+                    value={formRPackage}
+                    onChange={(e) => setFormRPackage(e.target.value)}
+                    className="w-full bg-[#F9FAFB] border border-gray-200/80 px-3.5 py-2 rounded-lg text-xs font-semibold text-gray-600 focus:outline-none focus:ring-1 focus:ring-[#0F6E56]"
+                  >
+                    <option value="ggplot2">ggplot2</option>
+                    <option value="plotly">plotly</option>
+                    <option value="ggOceanMaps">ggOceanMaps</option>
+                    <option value="leaflet">leaflet</option>
+                    <option value="dygraphs">dygraphs</option>
+                    <option value="highcharter">highcharter</option>
+                  </select>
+                </div>
+
+                {/* Associated Dataset */}
+                <div>
+                  <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">
+                    Dataset Asociado
+                  </label>
+                  <select
+                    value={formDatasetId}
+                    onChange={(e) => setFormDatasetId(e.target.value)}
+                    className="w-full bg-[#F9FAFB] border border-gray-200/80 px-3.5 py-2 rounded-lg text-xs font-semibold text-gray-600 focus:outline-none focus:ring-1 focus:ring-[#0F6E56]"
                   >
                     <option value="">Ninguno</option>
                     {datasets.map(ds => (
@@ -569,64 +432,131 @@ export default function ScientificChartsGallery() {
                     ))}
                   </select>
                 </div>
-
-                {/* R Package */}
-                <div>
-                  <label className="block text-slate-500 mb-1.5">Librería de R utilizada</label>
-                  <input
-                    type="text"
-                    list="r-packages"
-                    placeholder="ej. ggplot2, plotly, leaflet..."
-                    value={uploadRPackage}
-                    onChange={(e) => setUploadRPackage(e.target.value)}
-                    className="w-full text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 outline-none focus:ring-2 focus:ring-blue-500/20"
-                  />
-                  <datalist id="r-packages">
-                    <option value="ggplot2" />
-                    <option value="plotly" />
-                    <option value="ggOceanMaps" />
-                    <option value="leaflet" />
-                    <option value="dygraphs" />
-                    <option value="highcharter" />
-                  </datalist>
-                </div>
               </div>
 
-              {/* Tags Comma separated */}
+              {/* Tags */}
               <div>
-                <label className="block text-slate-500 mb-1.5">Etiquetas (Separadas por comas)</label>
+                <label className="block text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1.5">
+                  Etiquetas (Separadas por coma)
+                </label>
                 <input
                   type="text"
-                  placeholder="ej. caribe, temperatura, salinidad"
-                  value={uploadTags}
-                  onChange={(e) => setUploadTags(e.target.value)}
-                  className="w-full text-slate-800 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 outline-none focus:ring-2 focus:ring-blue-500/20"
+                  value={formTags}
+                  onChange={(e) => setFormTags(e.target.value)}
+                  placeholder="ej: temperatura, arrecife, prediccion"
+                  className="w-full bg-[#F9FAFB] border border-gray-200/80 px-3.5 py-2 rounded-lg text-xs font-semibold text-gray-600 focus:outline-none focus:ring-1 focus:ring-[#0F6E56]"
                 />
               </div>
-            </div>
 
-            {/* Actions buttons */}
-            <div className="flex gap-3 justify-end pt-4 border-t border-slate-100">
-              <button
-                type="button"
-                onClick={() => setIsUploadModalOpen(false)}
-                className="px-4.5 py-2 bg-slate-50 hover:bg-slate-100 text-slate-600 rounded-xl border border-slate-200 text-xs font-bold transition-all"
+              {/* Drag and drop file select */}
+              <div 
+                {...getRootProps()} 
+                className={`border-2 border-dashed rounded-xl p-6 text-center cursor-pointer transition-all ${
+                  isDragActive 
+                    ? 'border-[#0F6E56] bg-[#0F6E56]/5' 
+                    : 'border-gray-200 hover:border-gray-300 bg-gray-50/50'
+                }`}
               >
-                Cancelar
-              </button>
+                <input {...getInputProps()} />
+                <Upload className="w-6 h-6 mx-auto mb-2 text-gray-400" />
+                <span className="text-xs font-bold text-gray-800">
+                  {uploadFile ? `Archivo: ${uploadFile.name}` : 'Arrastra o selecciona tu archivo de gráfico'}
+                </span>
+                <span className="text-[9px] text-gray-400 block mt-1">Soporta .PNG, .SVG, .HTML, .PDF</span>
+              </div>
 
-              <button
-                type="button"
-                onClick={() => uploadMutation.mutate()}
-                disabled={uploadMutation.isPending || !uploadFile || !uploadTitle}
-                className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 text-white rounded-xl text-xs font-bold shadow-md shadow-blue-500/10 active:scale-95 transition-all"
-              >
-                {uploadMutation.isPending ? 'Subiendo...' : 'Confirmar Subida'}
-              </button>
-            </div>
+              <div className="flex gap-3 justify-end pt-3 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => setShowUploadModal(false)}
+                  className="px-4 py-2 text-xs font-bold text-gray-500 hover:bg-gray-50 active:bg-gray-100 rounded-lg border border-gray-200 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={uploading}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-bold text-white bg-[#0F6E56] hover:bg-[#0c5744] rounded-lg shadow-sm disabled:opacity-50 cursor-pointer"
+                >
+                  {uploading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  Subir Gráfico
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
-    </div>
+
+      {/* 2. Detail Preview Modal */}
+      {selectedChart && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50 animate-in fade-in duration-200">
+          <div className="bg-white rounded-[12px] shadow-2xl w-full max-w-4xl p-6 flex flex-col gap-4 h-[85vh] animate-in zoom-in-95 duration-200">
+            <div className="flex justify-between items-center border-b border-gray-100 pb-3">
+              <div>
+                <h3 className="text-sm font-bold text-gray-800 uppercase tracking-wider">{selectedChart.title}</h3>
+                <p className="text-[10px] text-gray-400 font-semibold mt-1">
+                  Cargado el {new Date(selectedChart.created_at).toLocaleDateString('es-ES')}
+                </p>
+              </div>
+              <div className="flex items-center gap-3">
+                <a 
+                  href={selectedChart.storage_url} 
+                  target="_blank" 
+                  rel="noopener noreferrer"
+                  className="p-2 border border-gray-200 hover:bg-gray-50 rounded-lg text-gray-500 hover:text-[#0F6E56] transition-colors cursor-pointer"
+                  title="Abrir en pestaña nueva"
+                >
+                  <ExternalLink className="w-4 h-4" />
+                </a>
+                <button 
+                  onClick={() => setSelectedChart(null)}
+                  className="p-1.5 hover:bg-gray-100 rounded-lg text-gray-400 hover:text-gray-600 cursor-pointer"
+                >
+                  <X className="w-4.5 h-4.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Main Preview Container */}
+            <div className="flex-1 min-h-0 bg-gray-50 border border-gray-100 rounded-xl overflow-hidden relative">
+              {selectedChart.chart_type === 'png' || selectedChart.chart_type === 'svg' ? (
+                <div className="w-full h-full flex items-center justify-center p-6">
+                  <img 
+                    src={selectedChart.storage_url} 
+                    alt={selectedChart.title} 
+                    className="max-h-full max-w-full object-contain"
+                  />
+                </div>
+              ) : selectedChart.chart_type === 'html' ? (
+                // Sandboxed iframe without allow-same-origin for top security
+                <iframe 
+                  src={selectedChart.storage_url} 
+                  sandbox="allow-scripts" 
+                  className="w-full h-full border-none"
+                  title={selectedChart.title}
+                />
+              ) : selectedChart.chart_type === 'pdf' ? (
+                <iframe 
+                  src={selectedChart.storage_url} 
+                  className="w-full h-full border-none"
+                  title={selectedChart.title}
+                />
+              ) : (
+                <div className="absolute inset-0 flex items-center justify-center text-gray-400">
+                  Formato de previsualización no soportado.
+                </div>
+              )}
+            </div>
+
+            {/* Description & tags */}
+            {selectedChart.description && (
+              <p className="text-xs text-gray-600 font-medium leading-relaxed bg-gray-50 p-3 rounded-lg border border-gray-100">
+                {selectedChart.description}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+    </main>
   )
 }

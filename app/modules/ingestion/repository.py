@@ -70,6 +70,18 @@ class IngestionRepository:
         query = select(IngestionJob).where(IngestionJob.organization_id == organization_id, IngestionJob.id == job_id)
         return await self.session.scalar(query)
 
+    async def list_jobs(self, organization_id: UUID, skip: int = 0, limit: int = 50) -> list[IngestionJob]:
+        query = select(IngestionJob).where(IngestionJob.organization_id == organization_id).order_by(IngestionJob.started_at.desc()).offset(skip).limit(limit)
+        result = await self.session.scalars(query)
+        return list(result)
+
+    async def count_jobs(self, organization_id: UUID) -> int:
+        from sqlalchemy import func
+        query = select(func.count()).select_from(IngestionJob).where(IngestionJob.organization_id == organization_id)
+        result = await self.session.execute(query)
+        return int(result.scalar_one())
+
+
     async def get_methodologies_by_codes(
         self, organization_id: UUID, codes: Iterable[str]
     ) -> dict[str, Methodology]:

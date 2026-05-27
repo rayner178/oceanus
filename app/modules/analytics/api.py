@@ -212,3 +212,28 @@ async def trigger_water_quality_analysis(
         payload.sensor_id, current_user, redis_client
     )
 
+
+@router.patch("/alerts/events/{event_id}/resolve", status_code=status.HTTP_200_OK)
+async def resolve_alert_event(
+    event_id: str,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+):
+    import uuid
+    from app.modules.analytics.models import AlertEvent
+    from sqlalchemy import select
+    org_id = uuid.UUID(current_user.organization_id)
+    ev_id = uuid.UUID(event_id)
+    
+    stmt = select(AlertEvent).where(AlertEvent.organization_id == org_id, AlertEvent.id == ev_id)
+    result = await db.execute(stmt)
+    event = result.scalar_one_or_none()
+    
+    if not event:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Alert event not found.")
+        
+    event.status = "resolved"
+    await db.commit()
+    return {"message": "Alert resolved successfully."}
+
+

@@ -31,6 +31,21 @@ async def invite_user(
 ) -> dict:
     return await service.invite_user(payload, current_user)
 
+@router.get("/roles", status_code=status.HTTP_200_OK)
+async def list_roles(
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+):
+    from app.modules.users.models import Role
+    from sqlalchemy import select
+    import uuid
+    org_id = uuid.UUID(current_user.organization_id)
+    stmt = select(Role).where(Role.organization_id == org_id)
+    result = await db.execute(stmt)
+    roles = result.scalars().all()
+    return [{"id": str(r.id), "name": r.name, "description": r.description} for r in roles]
+
+
 @router.get("/{user_id}", response_model=UserRead, status_code=status.HTTP_200_OK)
 async def get_user(
     user_id: str,

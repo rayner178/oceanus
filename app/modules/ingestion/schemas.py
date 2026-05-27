@@ -25,6 +25,7 @@ class SiteRead(BaseModel):
     region: str
     latitude: float
     longitude: float
+    attributes: dict[str, Any] | None = None
 
 class SensorCreate(BaseModel):
     station_id: str

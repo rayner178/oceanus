@@ -178,12 +178,27 @@ async def bulk_ingest_observations(
         _raise_ingestion_http_error(exc)
 
 
+@router.get("/datasets", response_model=list[DatasetRead], status_code=status.HTTP_200_OK)
+async def list_datasets(
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+):
+    from sqlalchemy import select
+    from app.modules.ingestion.models import Dataset
+    import uuid
+    org_id = uuid.UUID(current_user.organization_id)
+    stmt = select(Dataset).where(Dataset.organization_id == org_id)
+    result = await db.execute(stmt)
+    return list(result.scalars().all())
+
+
 @router.get("/datasets/{dataset_id}", response_model=DatasetRead, status_code=status.HTTP_200_OK)
 async def get_dataset(
     dataset_id: str,
     current_user: AuthenticatedUser = Depends(get_current_user),
     service: IngestionService = Depends(get_ingestion_service),
 ) -> DatasetRead:
+
     try:
         return await service.get_dataset(dataset_id, current_user)
     except (IngestionNotFoundError, IngestionValidationError, IngestionFileError) as exc:
@@ -200,6 +215,47 @@ async def get_ingestion_job(
         return await service.get_job(job_id, current_user)
     except (IngestionNotFoundError, IngestionValidationError, IngestionFileError) as exc:
         _raise_ingestion_http_error(exc)
+
+
+@router.get("/jobs", status_code=status.HTTP_200_OK)
+async def list_ingestion_jobs(
+    page: int = 1,
+    page_size: int = 50,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: IngestionService = Depends(get_ingestion_service),
+):
+    import uuid
+    org_id = uuid.UUID(current_user.organization_id)
+    skip = (page - 1) * page_size
+    
+    jobs = await service.repository.list_jobs(org_id, skip=skip, limit=page_size)
+    total = await service.repository.count_jobs(org_id)
+    
+    import math
+    total_pages = max(1, math.ceil(total / page_size))
+    
+    items = []
+    for job in jobs:
+        items.append({
+            "id": str(job.id),
+            "dataset_id": str(job.dataset_id) if job.dataset_id else None,
+            "source_type": job.source_type,
+            "status": job.status,
+            "started_at": job.started_at.isoformat() if job.started_at else None,
+            "completed_at": job.completed_at.isoformat() if job.completed_at else None,
+            "records_received": job.records_received,
+            "records_persisted": job.records_persisted,
+            "error_message": job.error_message,
+        })
+        
+    return {
+        "items": items,
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "total_pages": total_pages
+    }
+
 
 
 # CRUD for MarineZone
@@ -332,4 +388,183 @@ async def ingest_streaming_observation(
         return await service.ingest_stream(payload, current_user, request)
     except (IngestionNotFoundError, IngestionValidationError, IngestionFileError) as exc:
         _raise_ingestion_http_error(exc)
+
+
+@router.get("/observations", status_code=status.HTTP_200_OK)
+async def list_observations(
+    site_id: str | None = None,
+    sensor_id: str | None = None,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+    page: int = 1,
+    page_size: int = 50,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+):
+    from sqlalchemy import select, func
+    from app.modules.ingestion.models import Observation, Sensor, MonitoringStation, MarineSite
+    from app.modules.catalog.models import Indicator, Unit
+    import math
+
+    org_id = uuid.UUID(current_user.organization_id)
+
+    # Base query for data
+    stmt = select(
+        Observation.observed_at,
+        Observation.numeric_value,
+        Observation.value_type,
+        MarineSite.name.label("site_name"),
+        Sensor.sensor_type.label("sensor_type"),
+        Sensor.serial_number.label("sensor_serial"),
+        Indicator.name.label("indicator_name"),
+        Unit.symbol.label("unit_symbol")
+    ).join(
+        Sensor, Observation.sensor_id == Sensor.id
+    ).join(
+        MonitoringStation, Sensor.station_id == MonitoringStation.id
+    ).join(
+        MarineSite, MonitoringStation.site_id == MarineSite.id
+    ).join(
+        Indicator, Observation.indicator_id == Indicator.id
+    ).outerjoin(
+        Unit, Observation.unit_id == Unit.id
+    ).where(
+        Observation.organization_id == org_id
+    )
+
+    # Base query for count
+    count_stmt = select(func.count()).select_from(Observation).join(
+        Sensor, Observation.sensor_id == Sensor.id
+    ).join(
+        MonitoringStation, Sensor.station_id == MonitoringStation.id
+    ).where(
+        Observation.organization_id == org_id
+    )
+
+    # Apply filters
+    if site_id:
+        s_uuid = uuid.UUID(site_id)
+        stmt = stmt.where(MonitoringStation.site_id == s_uuid)
+        count_stmt = count_stmt.where(MonitoringStation.site_id == s_uuid)
+    if sensor_id:
+        sens_uuid = uuid.UUID(sensor_id)
+        stmt = stmt.where(Observation.sensor_id == sens_uuid)
+        count_stmt = count_stmt.where(Observation.sensor_id == sens_uuid)
+    if date_from:
+        stmt = stmt.where(Observation.observed_at >= date_from)
+        count_stmt = count_stmt.where(Observation.observed_at >= date_from)
+    if date_to:
+        stmt = stmt.where(Observation.observed_at <= date_to)
+        count_stmt = count_stmt.where(Observation.observed_at <= date_to)
+
+    # Execute count
+    total_result = await db.execute(count_stmt)
+    total = total_result.scalar() or 0
+
+    # Paginate and execute
+    skip = (page - 1) * page_size
+    stmt = stmt.order_by(Observation.observed_at.desc()).offset(skip).limit(page_size)
+    result = await db.execute(stmt)
+    rows = result.all()
+
+    items = []
+    for r in rows:
+        items.append({
+            "observed_at": r.observed_at.isoformat() if r.observed_at else None,
+            "site_name": r.site_name,
+            "sensor_type": r.sensor_type,
+            "sensor_serial": r.sensor_serial,
+            "indicator_name": r.indicator_name,
+            "value": float(r.numeric_value) if r.numeric_value is not None else None,
+            "unit_symbol": r.unit_symbol
+        })
+
+    total_pages = max(1, math.ceil(total / page_size))
+
+    return {
+        "items": items,
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "total_pages": total_pages
+    }
+
+
+@router.get("/observations/export", status_code=status.HTTP_200_OK)
+async def export_observations(
+    site_id: str | None = None,
+    sensor_id: str | None = None,
+    date_from: datetime | None = None,
+    date_to: datetime | None = None,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db_session),
+):
+    from sqlalchemy import select
+    from app.modules.ingestion.models import Observation, Sensor, MonitoringStation, MarineSite
+    from app.modules.catalog.models import Indicator, Unit
+    import csv
+    from fastapi.responses import StreamingResponse
+
+    org_id = uuid.UUID(current_user.organization_id)
+
+    stmt = select(
+        Observation.observed_at,
+        Observation.numeric_value,
+        MarineSite.name.label("site_name"),
+        Sensor.sensor_type.label("sensor_type"),
+        Sensor.serial_number.label("sensor_serial"),
+        Indicator.name.label("indicator_name"),
+        Unit.symbol.label("unit_symbol")
+    ).join(
+        Sensor, Observation.sensor_id == Sensor.id
+    ).join(
+        MonitoringStation, Sensor.station_id == MonitoringStation.id
+    ).join(
+        MarineSite, MonitoringStation.site_id == MarineSite.id
+    ).join(
+        Indicator, Observation.indicator_id == Indicator.id
+    ).outerjoin(
+        Unit, Observation.unit_id == Unit.id
+    ).where(
+        Observation.organization_id == org_id
+    )
+
+    if site_id:
+        stmt = stmt.where(MonitoringStation.site_id == uuid.UUID(site_id))
+    if sensor_id:
+        stmt = stmt.where(Observation.sensor_id == uuid.UUID(sensor_id))
+    if date_from:
+        stmt = stmt.where(Observation.observed_at >= date_from)
+    if date_to:
+        stmt = stmt.where(Observation.observed_at <= date_to)
+
+    stmt = stmt.order_by(Observation.observed_at.desc())
+    result = await db.execute(stmt)
+    rows = result.all()
+
+    # Generate CSV in memory as stream
+    def generate():
+        output = io.StringIO()
+        writer = csv.writer(output)
+        writer.writerow(["Fecha", "Sitio", "Sensor", "Indicador", "Valor", "Unidad"])
+        yield output.getvalue()
+        output.truncate(0)
+        output.seek(0)
+
+        for r in rows:
+            writer.writerow([
+                r.observed_at.isoformat() if r.observed_at else "",
+                r.site_name,
+                f"{r.sensor_type} ({r.sensor_serial})",
+                r.indicator_name,
+                float(r.numeric_value) if r.numeric_value is not None else "",
+                r.unit_symbol or ""
+            ])
+            yield output.getvalue()
+            output.truncate(0)
+            output.seek(0)
+
+    import io
+    return StreamingResponse(generate(), media_type="text/csv", headers={"Content-Disposition": "attachment; filename=observations.csv"})
+
 

@@ -19,9 +19,8 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    # Create Enum type for ChartType
-    chart_type_enum = sa.Enum('png', 'svg', 'html', 'pdf', name='charttype')
-    chart_type_enum.create(op.get_bind(), checkfirst=True)
+    # Drop Enum type if it already exists from prior aborted runs
+    op.execute("DROP TYPE IF EXISTS charttype CASCADE")
 
     op.create_table(
         'charts',

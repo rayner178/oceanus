@@ -3,7 +3,7 @@ import { FASTAPI_BASE } from '@/lib/config';
 
 export async function GET(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const token = request.cookies.get('access_token')?.value;
@@ -12,7 +12,9 @@ export async function GET(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const res = await fetch(`${FASTAPI_BASE}/charts/${params.id}`, {
+    const { id } = await params;
+
+    const res = await fetch(`${FASTAPI_BASE}/charts/${id}`, {
       method: 'GET',
       headers: {
         'Authorization': `Bearer ${token}`,
@@ -40,7 +42,7 @@ export async function GET(
 
 export async function DELETE(
   request: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
   try {
     const token = request.cookies.get('access_token')?.value;
@@ -49,7 +51,9 @@ export async function DELETE(
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const res = await fetch(`${FASTAPI_BASE}/charts/${params.id}`, {
+    const { id } = await params;
+
+    const res = await fetch(`${FASTAPI_BASE}/charts/${id}`, {
       method: 'DELETE',
       headers: {
         'Authorization': `Bearer ${token}`,
