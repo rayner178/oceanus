@@ -32,6 +32,11 @@ export default function UsersPage() {
   const [loading, setLoading] = useState<boolean>(true)
   const [error, setError] = useState<string | null>(null)
 
+  // Pagination states
+  const [page, setPage] = useState<number>(1)
+  const [totalPages, setTotalPages] = useState<number>(1)
+  const [totalRows, setTotalRows] = useState<number>(0)
+
   // Modal states
   const [showInviteModal, setShowInviteModal] = useState<boolean>(false)
   const [inviteEmail, setInviteEmail] = useState<string>('')
@@ -70,21 +75,18 @@ export default function UsersPage() {
     setLoading(true)
     setError(null)
     try {
-      const res = await fetch('/api/users')
+      const skip = (page - 1) * 10
+      const res = await fetch(`/api/users?skip=${skip}&limit=10`)
       if (!res.ok) throw new Error('Error al obtener la lista de usuarios.')
       const data = await res.json()
       
       // Parse list of users
       const items: User[] = data.items || []
-      
-      // Hardcode mapped roles for visualization on list if not present, based on email in seed data
-      const mappedItems = items.map(u => {
-        let role = 'Scientist'
-        if (u.email === 'admin@blueocean.org') role = 'Admin'
-        return { ...u, role }
-      })
-      
-      setUsers(mappedItems)
+      setUsers(items)
+
+      const total = data.total || items.length
+      setTotalRows(total)
+      setTotalPages(data.total_pages || Math.ceil(total / 10) || 1)
     } catch (err: any) {
       setError(err.message || 'Error de conexión.')
     } finally {
@@ -96,7 +98,7 @@ export default function UsersPage() {
     if (currentUser) {
       loadUsersList()
     }
-  }, [currentUser])
+  }, [currentUser, page])
 
   // Change user role
   const handleRoleChange = async (userId: string, newRoleId: string) => {
@@ -326,6 +328,13 @@ export default function UsersPage() {
           columns={columns}
           data={users}
           loading={loading}
+          pagination={{
+            page: page,
+            totalPages: totalPages,
+            totalRows: totalRows,
+            pageSize: 10
+          }}
+          onPageChange={setPage}
         />
       )}
 

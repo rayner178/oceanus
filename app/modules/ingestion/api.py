@@ -217,6 +217,32 @@ async def get_ingestion_job(
         _raise_ingestion_http_error(exc)
 
 
+@router.post("/jobs/{job_id}/cancel", status_code=status.HTTP_200_OK)
+async def cancel_ingestion_job(
+    job_id: str,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: IngestionService = Depends(get_ingestion_service),
+) -> dict:
+    import uuid
+    from datetime import timezone
+    org_id = uuid.UUID(current_user.organization_id)
+    job_uuid = uuid.UUID(job_id)
+    
+    job = await service.repository.get_job(org_id, job_uuid)
+    if not job:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Ingestion job not found.")
+        
+    if job.status not in ["pending", "processing"]:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Only pending or processing jobs can be cancelled.")
+        
+    job.status = "failed"
+    job.error_message = "Cancelado por el usuario."
+    job.completed_at = datetime.now(timezone.utc)
+    
+    await service.repository.commit()
+    return {"message": "Job cancelled successfully.", "job_id": job_id}
+
+
 @router.get("/jobs", status_code=status.HTTP_200_OK)
 async def list_ingestion_jobs(
     page: int = 1,

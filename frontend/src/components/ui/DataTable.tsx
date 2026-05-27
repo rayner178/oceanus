@@ -23,6 +23,7 @@ interface DataTableProps<T> {
   pagination?: Pagination
   onPageChange?: (newPage: number) => void
   emptyMessage?: string
+  onRowClick?: (row: T) => void
 }
 
 export default function DataTable<T extends Record<string, any>>({
@@ -32,6 +33,7 @@ export default function DataTable<T extends Record<string, any>>({
   pagination,
   onPageChange,
   emptyMessage = 'No se encontraron registros.',
+  onRowClick,
 }: DataTableProps<T>) {
   return (
     <div className="bg-white rounded-[12px] shadow-[0_1px_3px_rgba(0,0,0,0.04)] border border-gray-100 overflow-hidden flex flex-col">
@@ -68,7 +70,11 @@ export default function DataTable<T extends Record<string, any>>({
               </tr>
             ) : (
               data.map((row, rIdx) => (
-                <tr key={row.id || rIdx} className="hover:bg-gray-50/50 transition-colors">
+                <tr 
+                  key={row.id || rIdx} 
+                  onClick={() => onRowClick && onRowClick(row)}
+                  className={`transition-colors ${onRowClick ? 'cursor-pointer hover:bg-gray-50' : 'hover:bg-gray-50/50'}`}
+                >
                   {columns.map((col) => (
                     <td key={col.key} className="px-6 py-4 text-sm text-gray-700 whitespace-nowrap">
                       {col.render ? col.render(row) : row[col.key] ?? '-'}

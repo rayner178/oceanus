@@ -34,7 +34,7 @@ export default function Sidebar() {
           // In seed, the organization is "Blue Ocean Conservation"
           setUser({
             ...userData,
-            organization_name: "Blue Ocean Conservation"
+            organization_name: userData.organization_name || userData.organization_slug || 'Mi Organización'
           })
         }
 

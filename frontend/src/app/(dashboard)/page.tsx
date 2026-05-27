@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import Link from 'next/link'
 import { MapPin, Activity, Database, Bell, Sun, Compass } from 'lucide-react'
 import MetricCard from '@/components/ui/MetricCard'
 import SkeletonCard from '@/components/ui/SkeletonCard'
@@ -197,6 +198,7 @@ export default function Dashboard() {
           icon={<MapPin className="w-5 h-5" />}
           color="teal"
           loading={siteCount === null}
+          href="/sites"
         />
         <MetricCard
           title="Observaciones"
@@ -206,6 +208,7 @@ export default function Dashboard() {
           icon={<Activity className="w-5 h-5" />}
           color="blue"
           loading={obsCount === null}
+          href="/observations"
         />
         <MetricCard
           title="Datasets Guardados"
@@ -215,6 +218,7 @@ export default function Dashboard() {
           icon={<Database className="w-5 h-5" />}
           color="purple"
           loading={datasetCount === null}
+          href="/ingestion"
         />
         <MetricCard
           title="Alertas Activas"
@@ -224,6 +228,7 @@ export default function Dashboard() {
           icon={<Bell className="w-5 h-5" />}
           color={alertCount && alertCount > 0 ? 'amber' : 'green'}
           loading={alertCount === null}
+          href="/alerts"
         />
       </div>
 
@@ -319,9 +324,14 @@ export default function Dashboard() {
 
         {/* Map Panel (Right side) */}
         <div className="bg-white p-6 rounded-[12px] shadow-[0_1px_3px_rgba(0,0,0,0.03)] border border-gray-100/60 flex flex-col h-[460px] justify-between">
-          <div>
-            <h2 className="text-base font-bold text-gray-800 leading-tight">Mapa del Caribe</h2>
-            <p className="text-xs text-gray-400 mt-0.5">Ubicaciones y estado del sensorado</p>
+          <div className="flex justify-between items-start">
+            <div>
+              <h2 className="text-base font-bold text-gray-800 leading-tight">Mapa del Caribe</h2>
+              <p className="text-xs text-gray-400 mt-0.5">Ubicaciones y estado del sensorado</p>
+            </div>
+            <Link href="/sites" className="text-xs font-bold text-[#0F6E56] hover:underline cursor-pointer">
+              Ver todos →
+            </Link>
           </div>
 
           {/* Caribbean SVG Interactive Map Representation */}

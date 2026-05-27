@@ -9,6 +9,10 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
 
+    const searchParams = request.nextUrl.searchParams
+    const page = Number(searchParams.get('page') || '1')
+    const pageSize = Number(searchParams.get('page_size') || '10')
+
     const res = await fetch(`${FASTAPI_BASE}/analytics/alerts/events`, {
       method: 'GET',
       headers: {
@@ -26,7 +30,21 @@ export async function GET(request: NextRequest) {
     }
 
     const data = await res.json()
-    return NextResponse.json(data, { status: 200 })
+    
+    // Perform BFF-level pagination on the flat list
+    const list = Array.isArray(data) ? data : []
+    const total = list.length
+    const totalPages = Math.ceil(total / pageSize)
+    const startIndex = (page - 1) * pageSize
+    const paginatedItems = list.slice(startIndex, startIndex + pageSize)
+
+    return NextResponse.json({
+      items: paginatedItems,
+      total,
+      total_pages: totalPages || 1,
+      page,
+      page_size: pageSize
+    }, { status: 200 })
   } catch (error) {
     console.error('BFF /api/alerts GET error:', error)
     return NextResponse.json(

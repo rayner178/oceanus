@@ -1,6 +1,7 @@
 'use client'
 
 import React from 'react'
+import Link from 'next/link'
 
 interface MetricCardProps {
   title: string
@@ -10,6 +11,7 @@ interface MetricCardProps {
   icon?: React.ReactNode
   color?: 'teal' | 'blue' | 'purple' | 'amber' | 'green'
   loading?: boolean
+  href?: string
 }
 
 export default function MetricCard({
@@ -20,6 +22,7 @@ export default function MetricCard({
   icon,
   color = 'teal',
   loading = false,
+  href,
 }: MetricCardProps) {
   if (loading) {
     return (
@@ -81,8 +84,15 @@ export default function MetricCard({
   return (
     <div className="bg-white p-6 rounded-[12px] shadow-[0_1px_3px_rgba(0,0,0,0.04)] hover:shadow-[0_4px_12px_rgba(0,0,0,0.05)] border border-gray-100 transition-all flex flex-col justify-between h-[140px]">
       <div className="flex justify-between items-start">
-        <span className="text-sm font-medium text-gray-500">{title}</span>
-        <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${selectedColor.bg} ${selectedColor.text} border ${selectedColor.border}`}>
+        <div className="flex flex-col min-w-0">
+          <span className="text-sm font-medium text-gray-500 truncate">{title}</span>
+          {href && (
+            <Link href={href} className="text-[10px] font-bold text-[#0F6E56] hover:underline mt-0.5 w-max">
+              Ver todos →
+            </Link>
+          )}
+        </div>
+        <div className={`w-10 h-10 rounded-lg flex items-center justify-center shrink-0 ${selectedColor.bg} ${selectedColor.text} border ${selectedColor.border}`}>
           {icon}
         </div>
       </div>

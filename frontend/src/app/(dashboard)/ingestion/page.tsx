@@ -57,6 +57,34 @@ export default function IngestionPage() {
     }
   }
 
+  // Cancel ingestion job handler
+  const handleCancelJob = async (jobId: string) => {
+    if (!confirm('¿Estás seguro de que deseas cancelar este trabajo de ingesta?')) return
+    
+    try {
+      const res = await fetch(`/api/ingestion/jobs/${jobId}/cancel`, {
+        method: 'POST',
+      })
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({ error: 'Error al cancelar.' }))
+        throw new Error(errData.error || 'Fallo al cancelar.')
+      }
+      
+      // If active uploading job is cancelled, update local upload status
+      if (activeJobId === jobId) {
+        setActiveJobId(null)
+        setUploadStatus('error')
+        setUploadErrorMsg('Cancelado por el usuario.')
+        setUploading(false)
+      }
+      
+      alert('Trabajo cancelado correctamente.')
+      loadJobsHistory()
+    } catch (err: any) {
+      alert(err.message || 'Error al intentar cancelar.')
+    }
+  }
+
   useEffect(() => {
     loadJobsHistory()
   }, [page])
@@ -236,6 +264,23 @@ export default function IngestionPage() {
         const diffSecs = (diffMs / 1000).toFixed(2)
         
         return <span className="text-gray-500 text-xs font-semibold">{diffSecs}s</span>
+      }
+    },
+    {
+      key: 'actions',
+      header: 'Acciones',
+      render: (row: Job) => {
+        const isCancelable = row.status === 'pending' || row.status === 'processing'
+        if (!isCancelable) return <span className="text-gray-300 font-medium text-xs">-</span>
+        
+        return (
+          <button
+            onClick={() => handleCancelJob(row.id)}
+            className="text-[10px] font-bold text-rose-600 bg-rose-50 border border-rose-100 hover:bg-rose-100/50 rounded px-2 py-1 cursor-pointer transition-colors"
+          >
+            Cancelar
+          </button>
+        )
       }
     }
   ]

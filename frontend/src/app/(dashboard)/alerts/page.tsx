@@ -36,6 +36,11 @@ export default function AlertsPage() {
   const [filterStatus, setFilterStatus] = useState<string>('open') // Default to active (open) alerts
   const [filterSiteId, setFilterSiteId] = useState<string>('all')
 
+  // Pagination states
+  const [page, setPage] = useState<number>(1)
+  const [totalPages, setTotalPages] = useState<number>(1)
+  const [totalRows, setTotalRows] = useState<number>(0)
+
   // Loading & error
   const [loading, setLoading] = useState<boolean>(true)
   const [error, setError] = useState<string | null>(null)
@@ -62,11 +67,13 @@ export default function AlertsPage() {
     setLoading(true)
     setError(null)
     try {
-      const res = await fetch('/api/alerts')
+      const res = await fetch(`/api/alerts?page=${page}&page_size=10`)
       if (!res.ok) throw new Error('Error al obtener el historial de alertas.')
       
-      const data: Alert[] = await res.json()
-      setAlerts(data || [])
+      const data = await res.json()
+      setAlerts(data.items || [])
+      setTotalPages(data.total_pages || 1)
+      setTotalRows(data.total || 0)
     } catch (err: any) {
       setError(err.message || 'Error de conexión.')
     } finally {
@@ -76,7 +83,12 @@ export default function AlertsPage() {
 
   useEffect(() => {
     loadAlertsList()
-  }, [])
+  }, [page])
+
+  // Reset to first page when filters change
+  useEffect(() => {
+    setPage(1)
+  }, [filterSeverity, filterStatus, filterSiteId])
 
   // Mark alert as resolved
   const handleResolveAlert = async (alertId: string) => {
@@ -276,17 +288,19 @@ export default function AlertsPage() {
               description="No hay ninguna alerta ecológica que coincida con los filtros seleccionados." 
             />
           ) : (
-            <div className="cursor-pointer">
+            <div>
               <DataTable
                 columns={columns}
-                data={filteredAlerts.map(alert => ({
-                  ...alert,
-                  // Hook to set row click details
-                  id: alert.id
-                }))}
+                data={filteredAlerts}
                 loading={loading}
-                // When row is clicked, open detail panel drawer
-                onPageChange={(p) => {}}
+                onRowClick={(row) => setSelectedAlert(row)}
+                pagination={{
+                  page: page,
+                  totalPages: totalPages,
+                  totalRows: totalRows,
+                  pageSize: 10
+                }}
+                onPageChange={setPage}
               />
             </div>
           )}
@@ -369,29 +383,6 @@ export default function AlertsPage() {
         )}
       </div>
 
-      {/* Row click event handler implementation */}
-      <style jsx global>{`
-        tr {
-          cursor: pointer;
-        }
-      `}</style>
-      
-      {/* Set hook to capture click events on table rows */}
-      <div 
-        onClick={(e) => {
-          const row = (e.target as HTMLElement).closest('tr')
-          if (!row) return
-          
-          // Get row index
-          const rows = Array.from(row.parentNode?.children || [])
-          const rIdx = rows.indexOf(row)
-          
-          if (rIdx >= 0 && filteredAlerts[rIdx]) {
-            setSelectedAlert(filteredAlerts[rIdx])
-          }
-        }}
-        className="hidden"
-      ></div>
     </main>
   )
 }

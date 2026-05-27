@@ -52,7 +52,7 @@ async def seed():
         # 3. Crear Usuarios
         users_info = [
             {"email": "admin@blueocean.org", "pass": "Admin1234!", "name": "Carlos Mendez", "role": "admin"},
-            {"email": "scientist@blueocean.org", "pass": "Scientist1234!", "name": "Mariana López", "role": "scientist"}
+            {"email": "scientist@blueocean.org", "pass": "Scientist1234!", "name": "Maria Villalpando", "role": "scientist"}
         ]
         
         for ui in users_info:

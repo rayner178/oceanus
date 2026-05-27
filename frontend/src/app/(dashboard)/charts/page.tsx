@@ -13,7 +13,8 @@ import {
   X, 
   Loader2, 
   Tag, 
-  ExternalLink 
+  ExternalLink,
+  Trash2
 } from 'lucide-react'
 
 interface Chart {
@@ -27,6 +28,7 @@ interface Chart {
   r_package: string | null
   is_interactive: boolean
   created_at: string
+  uploaded_by?: string
 }
 
 interface Dataset {
@@ -37,6 +39,7 @@ interface Dataset {
 export default function ScientificChartsPage() {
   const [charts, setCharts] = useState<Chart[]>([])
   const [datasets, setDatasets] = useState<Dataset[]>([])
+  const [currentUser, setCurrentUser] = useState<{ id: string; roles: string[] } | null>(null)
 
   // Filters
   const [filterType, setFilterType] = useState<string>('all')
@@ -73,7 +76,21 @@ export default function ScientificChartsPage() {
         console.error('Error loading datasets:', err)
       }
     }
+    
+    async function loadCurrentUser() {
+      try {
+        const res = await fetch('/api/auth/me')
+        if (res.ok) {
+          const data = await res.json()
+          setCurrentUser(data)
+        }
+      } catch (err) {
+        console.error('Error loading current user:', err)
+      }
+    }
+
     loadDatasets()
+    loadCurrentUser()
   }, [])
 
   // Load charts list
@@ -95,6 +112,27 @@ export default function ScientificChartsPage() {
   useEffect(() => {
     loadChartsList()
   }, [])
+
+  // Delete chart handler
+  const handleDeleteChart = async (chartId: string) => {
+    if (!confirm('¿Estás completamente seguro de que deseas eliminar este gráfico? Esta acción no se puede deshacer.')) return
+    
+    try {
+      const res = await fetch(`/api/charts/${chartId}`, {
+        method: 'DELETE'
+      })
+      
+      if (!res.ok) {
+        const errData = await res.json().catch(() => ({ error: 'Error al eliminar el gráfico.' }))
+        throw new Error(errData.error || 'Fallo al eliminar.')
+      }
+      
+      alert('Gráfico eliminado con éxito.')
+      await loadChartsList()
+    } catch (err: any) {
+      alert(err.message || 'Error al intentar eliminar.')
+    }
+  }
 
   // Dropzone file selection
   const onDrop = useCallback((acceptedFiles: File[]) => {
@@ -316,9 +354,23 @@ htmlwidgets::saveWidget(ggplotly(p), "plot.html")
               <div className="p-4">
                 <div className="flex justify-between items-start gap-2">
                   <h3 className="text-xs font-bold text-gray-800 line-clamp-1">{chart.title}</h3>
-                  <span className="text-[9px] font-bold px-1.5 py-0.5 rounded uppercase border border-[#0F6E56]/20 bg-[#0F6E56]/5 text-[#0F6E56] shrink-0">
-                    {chart.chart_type}
-                  </span>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded uppercase border border-[#0F6E56]/20 bg-[#0F6E56]/5 text-[#0F6E56]">
+                      {chart.chart_type}
+                    </span>
+                    {currentUser && (currentUser.roles?.includes('admin') || currentUser.roles?.includes('superadmin') || chart.uploaded_by === currentUser.id) && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDeleteChart(chart.id);
+                        }}
+                        className="p-1 text-rose-600 hover:bg-rose-50 border border-transparent hover:border-rose-100 rounded transition-colors"
+                        title="Eliminar gráfico"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
                 </div>
                 
                 {chart.r_package && (
