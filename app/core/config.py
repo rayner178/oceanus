@@ -35,6 +35,14 @@ class Settings(BaseSettings):
     redis_url: str = "redis://redis:6379/0"
     shared_upload_dir: str = "/shared_uploads"
 
+    # SMTP Configuration
+    smtp_host: str = "localhost"
+    smtp_port: int = 1025
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_use_tls: bool = False
+    smtp_from_email: str = "noreply@fundemar-monitorea.org"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status, Request, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, status, Request, WebSocket, WebSocketDisconnect, HTTPException
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 import io

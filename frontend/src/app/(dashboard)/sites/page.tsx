@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import Link from 'next/link'
 import DataTable from '@/components/ui/DataTable'
 import StatusBadge from '@/components/ui/StatusBadge'
 import EmptyState from '@/components/ui/EmptyState'
@@ -53,10 +54,10 @@ export default function SitesPage() {
       key: 'name',
       header: 'Nombre del Sitio',
       render: (row: Site) => (
-        <div className="flex items-center gap-2">
-          <MapPin className="w-4 h-4 text-[#0F6E56]" />
-          <span className="font-semibold text-gray-800">{row.name}</span>
-        </div>
+        <Link href={`/sites/${row.id}`} className="flex items-center gap-2 hover:underline text-[#0F6E56] font-semibold cursor-pointer">
+          <MapPin className="w-4 h-4 text-[#0F6E56] shrink-0" />
+          <span>{row.name}</span>
+        </Link>
       )
     },
     {
@@ -69,7 +70,7 @@ export default function SitesPage() {
       header: 'Coordenadas',
       render: (row: Site) => (
         <span className="text-gray-500 text-xs font-semibold">
-          Lat: {row.latitude.toFixed(4)} • Lon: {row.longitude.toFixed(4)}
+          Lat: {Number(row.latitude).toFixed(4)} • Lon: {Number(row.longitude).toFixed(4)}
         </span>
       )
     },

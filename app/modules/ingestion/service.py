@@ -22,7 +22,7 @@ from app.modules.ingestion.exceptions import (
     IngestionValidationError,
 )
 from fastapi import HTTPException
-from app.modules.ingestion.models import Dataset, IngestionJob, MarineSite, Observation, Sensor, MarineZone
+from app.modules.ingestion.models import Dataset, IngestionJob, MarineSite, Observation, Sensor, MarineZone, CampanaMonitoreo, TransectoObservacion
 from app.modules.ingestion.repository import IngestionRepository
 from app.modules.ingestion.schemas import (
     BulkObservationIngestRequest,
@@ -40,6 +40,10 @@ from app.modules.ingestion.schemas import (
     ZoneRead,
     StreamObservationIngest,
     StreamObservationRead,
+    CampanaMonitoreoCreate,
+    CampanaMonitoreoRead,
+    TransectoObservacionCreate,
+    TransectoObservacionRead,
 )
 
 from app.core.utils import parse_uuid
@@ -73,6 +77,14 @@ class IngestionService:
         if organization is None:
             raise IngestionNotFoundError("Organization not found.")
 
+        # Dominican Republic Bounding Box Validation (Lat 17.5-20.0, Lon -72.0 to -68.0)
+        lat, lon = payload.latitude, payload.longitude
+        if not (17.5 <= lat <= 20.0) or not (-72.0 <= lon <= -68.0):
+            raise IngestionValidationError(
+                "Geographic validation failed.",
+                [{"row_number": 0, "field": "latitude/longitude", "message": "Coordinates are outside the Dominican Republic bounding box."}]
+            )
+
         from shapely.geometry import Point
         from geoalchemy2.shape import from_shape
         pt = Point(payload.longitude, payload.latitude)
@@ -102,6 +114,14 @@ class IngestionService:
         organization_uuid = parse_uuid(current_user.organization_id)
         sites = await self.repository.list_sites(organization_uuid, skip=skip, limit=limit)
         return [SiteRead.model_validate(site, from_attributes=True) for site in sites]
+
+    async def get_site(self, site_id: str, current_user: AuthenticatedUser) -> SiteRead:
+        organization_uuid = parse_uuid(current_user.organization_id)
+        site_uuid = parse_uuid(site_id)
+        site = await self.repository.get_site(organization_uuid, site_uuid)
+        if not site:
+            raise IngestionNotFoundError("Site not found.")
+        return SiteRead.model_validate(site, from_attributes=True)
 
     async def create_sensor(self, payload: SensorCreate, current_user: AuthenticatedUser) -> SensorRead:
         organization_id = parse_uuid(current_user.organization_id)
@@ -767,6 +787,14 @@ class IngestionService:
     async def update_site(self, site_id: str, payload: SiteCreate, current_user: AuthenticatedUser) -> SiteRead:
         org_id = parse_uuid(current_user.organization_id)
         site_uuid = parse_uuid(site_id)
+        # Dominican Republic Bounding Box Validation (Lat 17.5-20.0, Lon -72.0 to -68.0)
+        lat, lon = payload.latitude, payload.longitude
+        if not (17.5 <= lat <= 20.0) or not (-72.0 <= lon <= -68.0):
+            raise HTTPException(
+                status_code=400,
+                detail="Coordinates are outside the Dominican Republic bounding box."
+            )
+
         try:
             site = await self.repository.update_site(org_id, site_uuid, name=payload.name, region=payload.region, latitude=payload.latitude, longitude=payload.longitude)
             if not site:
@@ -893,3 +921,136 @@ class IngestionService:
             observed_at=payload.observed_at,
             numeric_value=payload.numeric_value
         )
+
+    # CampanaMonitoreo service CRUD
+    async def create_campana(self, payload: CampanaMonitoreoCreate, current_user: AuthenticatedUser) -> CampanaMonitoreoRead:
+        organization_id = parse_uuid(current_user.organization_id)
+        
+        # Verify idempotency/code uniqueness
+        existing = await self.repository.get_campana_by_code(organization_id, payload.code.strip())
+        if existing:
+            raise IngestionValidationError(
+                "Campaign could not be created.",
+                [{"row_number": 0, "field": "code", "message": "A campaign with this code already exists for the organization."}],
+            )
+
+        campana = CampanaMonitoreo(
+            organization_id=organization_id,
+            code=payload.code.strip(),
+            name=payload.name.strip(),
+            descripcion=payload.descripcion.strip() if payload.descripcion else None,
+            buzo_lider=payload.buzo_lider.strip(),
+            condiciones_visibilidad=payload.condiciones_visibilidad.strip() if payload.condiciones_visibilidad else None,
+            fecha_inicio=payload.fecha_inicio,
+            fecha_fin=payload.fecha_fin,
+            status="draft",
+            created_at=datetime.utcnow()
+        )
+        try:
+            campana = await self.repository.create_campana(campana)
+            await self.repository.commit()
+            return CampanaMonitoreoRead.model_validate(campana, from_attributes=True)
+        except Exception as e:
+            await self.repository.rollback()
+            raise HTTPException(status_code=400, detail=str(e))
+
+    async def get_campana(self, campana_id: str, current_user: AuthenticatedUser) -> CampanaMonitoreoRead:
+        organization_id = parse_uuid(current_user.organization_id)
+        campana_uuid = parse_uuid(campana_id)
+        campana = await self.repository.get_campana(organization_id, campana_uuid)
+        if not campana:
+            raise IngestionNotFoundError("Campaign not found.")
+        return CampanaMonitoreoRead.model_validate(campana, from_attributes=True)
+
+    async def list_campanas(self, skip: int, limit: int, current_user: AuthenticatedUser) -> list[CampanaMonitoreoRead]:
+        organization_id = parse_uuid(current_user.organization_id)
+        campanas = await self.repository.list_campanas(organization_id, skip=skip, limit=limit)
+        return [CampanaMonitoreoRead.model_validate(c, from_attributes=True) for c in campanas]
+
+    async def update_campana(self, campana_id: str, payload: CampanaMonitoreoCreate, current_user: AuthenticatedUser) -> CampanaMonitoreoRead:
+        organization_id = parse_uuid(current_user.organization_id)
+        campana_uuid = parse_uuid(campana_id)
+        try:
+            campana = await self.repository.update_campana(
+                organization_id,
+                campana_uuid,
+                name=payload.name.strip(),
+                descripcion=payload.descripcion.strip() if payload.descripcion else None,
+                buzo_lider=payload.buzo_lider.strip(),
+                condiciones_visibilidad=payload.condiciones_visibilidad.strip() if payload.condiciones_visibilidad else None,
+                fecha_inicio=payload.fecha_inicio,
+                fecha_fin=payload.fecha_fin
+            )
+            if not campana:
+                raise IngestionNotFoundError("Campaign not found.")
+            await self.repository.commit()
+            return CampanaMonitoreoRead.model_validate(campana, from_attributes=True)
+        except IngestionNotFoundError:
+            await self.repository.rollback()
+            raise
+        except Exception as e:
+            await self.repository.rollback()
+            raise HTTPException(status_code=400, detail=str(e))
+
+    async def delete_campana(self, campana_id: str, current_user: AuthenticatedUser) -> dict[str, str]:
+        organization_id = parse_uuid(current_user.organization_id)
+        campana_uuid = parse_uuid(campana_id)
+        try:
+            success = await self.repository.delete_campana(organization_id, campana_uuid)
+            if not success:
+                raise IngestionNotFoundError("Campaign not found.")
+            await self.repository.commit()
+            return {"status": "success", "message": "Campaign deleted successfully."}
+        except IngestionNotFoundError:
+            await self.repository.rollback()
+            raise
+        except Exception as e:
+            await self.repository.rollback()
+            raise HTTPException(status_code=400, detail=str(e))
+
+    # TransectoObservacion service methods
+    async def create_transecto(self, payload: TransectoObservacionCreate, current_user: AuthenticatedUser) -> TransectoObservacionRead:
+        organization_id = parse_uuid(current_user.organization_id)
+        
+        # Verify campaign exists
+        campana = await self.repository.get_campana(organization_id, payload.campana_id)
+        if not campana:
+            raise IngestionNotFoundError("Campaign not found.")
+
+        # Verify site exists
+        site = await self.repository.get_site(organization_id, payload.sitio_id)
+        if not site:
+            raise IngestionNotFoundError("Site not found.")
+
+        transecto = TransectoObservacion(
+            organization_id=organization_id,
+            campana_id=payload.campana_id,
+            sitio_id=payload.sitio_id,
+            indicator_id=payload.indicator_id,
+            especie_id=payload.especie_id,
+            fecha_medicion=payload.fecha_medicion,
+            valor_numerico=Decimal(str(payload.valor_numerico)),
+            notas=payload.notas.strip() if payload.notas else None,
+            created_at=datetime.utcnow()
+        )
+        try:
+            transecto = await self.repository.create_transecto(transecto)
+            await self.repository.commit()
+            return TransectoObservacionRead.model_validate(transecto, from_attributes=True)
+        except IngestionNotFoundError:
+            await self.repository.rollback()
+            raise
+        except Exception as e:
+            await self.repository.rollback()
+            raise HTTPException(status_code=400, detail=str(e))
+
+    async def list_transectos_by_campana(self, campana_id: str, skip: int, limit: int, current_user: AuthenticatedUser) -> list[TransectoObservacionRead]:
+        organization_id = parse_uuid(current_user.organization_id)
+        campana_uuid = parse_uuid(campana_id)
+        
+        campana = await self.repository.get_campana(organization_id, campana_uuid)
+        if not campana:
+            raise IngestionNotFoundError("Campaign not found.")
+
+        transectos = await self.repository.list_transectos_by_campana(organization_id, campana_uuid, skip=skip, limit=limit)
+        return [TransectoObservacionRead.model_validate(t, from_attributes=True) for t in transectos]

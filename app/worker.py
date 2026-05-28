@@ -605,6 +605,69 @@ async def run_water_quality_job(ctx, organization_id: str, sensor_id: str):
             print(f"Water quality analysis job failed: {e}")
 
 
+async def run_report_generation_job(ctx, report_id: str, organization_id: str):
+    print(f"Starting background job to generate report: {report_id} for organization: {organization_id}")
+    
+    from app.modules.charts.repository import ReportRepository
+    from app.modules.charts.service import ReportService
+    
+    org_uuid = uuid.UUID(organization_id)
+    report_uuid = uuid.UUID(report_id)
+    
+    async with SessionLocal() as session:
+        repo = ReportRepository(session)
+        service = ReportService(repo)
+        
+        report = await repo.get_report_by_id(org_uuid, report_uuid)
+        if not report:
+            print(f"Report {report_id} not found!")
+            return
+            
+        report.status = "processing"
+        await repo.commit()
+        
+        try:
+            # 1. Generate the physical file (invokes Rscript with mock fallback)
+            file_path = await service.generate_report_file(report)
+            
+            # 2. If it's HTML, sanitize it to prevent XSS
+            if report.formato_salida == "html_interactivo":
+                with open(file_path, "r", encoding="utf-8") as f:
+                    html_content = f.read()
+                sanitized_html = service.sanitize_html_content(html_content)
+                with open(file_path, "w", encoding="utf-8") as f:
+                    f.write(sanitized_html)
+            
+            # 3. Update report model attributes
+            report.archivo_url = file_path
+            
+            import time
+            expires_at = int(time.time()) + 3600  # 1 hour
+            report.expira_en = datetime.fromtimestamp(expires_at, timezone.utc)
+            
+            # Generate the hmac signature
+            import hmac
+            import hashlib
+            message = f"{report.id}:{expires_at}"
+            signature = hmac.new(
+                settings.jwt_secret_key.encode(),
+                message.encode(),
+                hashlib.sha256,
+            ).hexdigest()
+            report.firma_hmac = signature
+            
+            report.status = "completed"
+            await repo.commit()
+            print(f"Report {report_id} generated successfully!")
+            
+        except Exception as e:
+            await session.rollback()
+            report.status = "failed"
+            report.error_message = str(e)[:1000]
+            await repo.commit()
+            print(f"Report generation job failed: {e}")
+
+
 from arq.cron import cron
 from app.core.tasks.cleanup_sessions import cleanup_expired_sessions
 
@@ -616,6 +679,7 @@ class WorkerSettings:
         run_forecasting_job,
         run_coral_bleaching_job,
         run_water_quality_job,
+        run_report_generation_job,
         cleanup_expired_sessions,
     ]
     cron_jobs = [
@@ -625,5 +689,6 @@ class WorkerSettings:
     redis_settings = RedisSettings.from_dsn(settings.redis_url)
     on_startup = startup
     on_shutdown = shutdown
+
 
 

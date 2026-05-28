@@ -184,3 +184,55 @@ class StreamObservationRead(BaseModel):
     numeric_value: float
     value_type: str = "numeric"
     ingest_source: str = "streaming"
+
+
+class CampanaMonitoreoCreate(BaseModel):
+    code: str
+    name: str
+    descripcion: str | None = None
+    buzo_lider: str
+    condiciones_visibilidad: str | None = None
+    fecha_inicio: datetime
+    fecha_fin: datetime
+
+
+class CampanaMonitoreoRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    organization_id: UUID
+    code: str
+    name: str
+    descripcion: str | None = None
+    buzo_lider: str
+    condiciones_visibilidad: str | None = None
+    fecha_inicio: datetime
+    fecha_fin: datetime
+    status: str
+    created_at: datetime
+
+
+class TransectoObservacionCreate(BaseModel):
+    campana_id: UUID
+    sitio_id: UUID
+    indicator_id: UUID | None = None
+    especie_id: UUID | None = None
+    fecha_medicion: datetime
+    valor_numerico: float
+    notas: str | None = None
+
+
+class TransectoObservacionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    organization_id: UUID
+    campana_id: UUID
+    sitio_id: UUID
+    indicator_id: UUID | None = None
+    especie_id: UUID | None = None
+    fecha_medicion: datetime
+    valor_numerico: float
+    notas: str | None = None
+    created_at: datetime
+

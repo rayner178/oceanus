@@ -109,6 +109,8 @@ class AuthService:
 
         expires_at = now + timedelta(minutes=settings.access_token_expire_minutes)
 
+        await self.repository.session.commit()
+
         return TokenPair(
             access_token=access_token,
             refresh_token=refresh_token,

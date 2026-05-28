@@ -1,11 +1,14 @@
 import uuid
+import enum
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, ForeignKeyConstraint, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, ForeignKey, ForeignKeyConstraint, String, Text, UniqueConstraint, Enum
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
+from app.modules.charts.models import Ecosistema
+
 
 
 class Methodology(Base):
@@ -48,6 +51,12 @@ class Unit(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
 
+class Protocolo(str, enum.Enum):
+    AGRRA = "agrra"
+    GCRMN = "gcrmn"
+    CBMM = "cbmm"
+
+
 class Indicator(Base):
     __tablename__ = "indicators"
     __table_args__ = (
@@ -79,5 +88,36 @@ class Indicator(Base):
     validation_rules: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     attributes: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    
+    # Nuevos campos de MONITOREA
+    ecosistema: Mapped[Ecosistema | None] = mapped_column(Enum(Ecosistema), nullable=True)
+    protocolo: Mapped[Protocolo | None] = mapped_column(Enum(Protocolo), nullable=True)
+    umbral_normal: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    umbral_advertencia: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    umbral_critico: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    descripcion_metodologica: Mapped[str | None] = mapped_column(Text, nullable=True)
+    referencia_bibliografica: Mapped[str | None] = mapped_column(Text, nullable=True)
+    
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+
+
+class EspecieObservada(Base):
+    __tablename__ = "especies_observadas"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "id", name="uq_especies_observadas_org_id"),
+        UniqueConstraint("organization_id", "nombre_cientifico", name="uq_especies_observadas_org_nombre"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    nombre_cientifico: Mapped[str] = mapped_column(String(255), nullable=False)
+    nombre_comun: Mapped[str] = mapped_column(String(255), nullable=False)
+    ecosistema: Mapped[Ecosistema] = mapped_column(Enum(Ecosistema), nullable=False)
+    categoria_uicn: Mapped[str] = mapped_column(String(50), nullable=False, default="LC")
+    endemica_caribe: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, onupdate=datetime.utcnow)
+

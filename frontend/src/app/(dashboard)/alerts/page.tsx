@@ -342,7 +342,7 @@ export default function AlertsPage() {
                   <div>
                     <span className="text-[10px] text-gray-400 font-bold uppercase tracking-wider block">Valor Medido</span>
                     <span className="text-xs font-bold text-gray-800 mt-0.5 block">
-                      {selectedAlert.observed_value !== 0 ? `${selectedAlert.observed_value.toFixed(2)}` : 'N/A'}
+                      {selectedAlert.observed_value !== 0 ? `${Number(selectedAlert.observed_value).toFixed(2)}` : 'N/A'}
                     </span>
                   </div>
                 </div>

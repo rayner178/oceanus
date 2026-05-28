@@ -5,7 +5,8 @@ from typing import Sequence
 from sqlalchemy import select, update, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.modules.charts.models import Chart, ChartType
+from app.modules.charts.models import Chart, ChartType, Report
+
 
 
 class ChartRepository:
@@ -110,3 +111,52 @@ class ChartRepository:
         stmt = update(Chart).where(Chart.id == chart_id).values(is_deleted=True)
         await self.session.execute(stmt)
         await self.session.flush()
+
+
+class ReportRepository:
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+    async def create_report(self, report: Report) -> Report:
+        self.session.add(report)
+        await self.session.flush()
+        return report
+
+    async def get_report_by_id(self, org_id: uuid.UUID, report_id: uuid.UUID) -> Report | None:
+        """Retrieve a report by its ID, ensuring organization isolation."""
+        stmt = (
+            select(Report)
+            .where(
+                Report.organization_id == org_id,
+                Report.id == report_id,
+            )
+        )
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()
+
+    async def get_report_by_id_unrestricted(self, report_id: uuid.UUID) -> Report | None:
+        """Retrieve a report by its ID without organization isolation (used for verified HMAC pre-signed URLs)."""
+        stmt = select(Report).where(Report.id == report_id)
+        result = await self.session.execute(stmt)
+        return result.scalar_one_or_none()
+
+    async def list_reports(
+        self,
+        org_id: uuid.UUID,
+        skip: int = 0,
+        limit: int = 100,
+    ) -> Sequence[Report]:
+        """Query reports, enforcing organization isolation."""
+        stmt = (
+            select(Report)
+            .where(Report.organization_id == org_id)
+            .order_by(Report.created_at.desc())
+            .offset(skip)
+            .limit(limit)
+        )
+        result = await self.session.execute(stmt)
+        return result.scalars().all()
+
+    async def commit(self) -> None:
+        await self.session.commit()
+

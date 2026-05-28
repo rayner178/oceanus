@@ -92,8 +92,7 @@ async def lifespan(app: FastAPI):
     except asyncio.CancelledError:
         pass
     await app.state.blacklist_redis.close()
-    app.state.redis.close()
-    await app.state.redis.wait_closed()
+    await app.state.redis.close()
 
 def create_application() -> FastAPI:
     app = FastAPI(
@@ -124,7 +123,13 @@ def create_application() -> FastAPI:
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
         response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; frame-ancestors 'none';"
+            "default-src 'self'; "
+            "script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            "font-src 'self' data: https://fonts.gstatic.com; "
+            "img-src 'self' data: blob:; "
+            "connect-src 'self' ws: wss: http://localhost:8000 http://127.0.0.1:8000; "
+            "frame-ancestors 'self' http://localhost:3000 http://127.0.0.1:3000;"
         )
         return response
 

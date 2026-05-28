@@ -1,5 +1,5 @@
 export const FASTAPI_BASE =
-  process.env.FASTAPI_URL ?? 'http://localhost:8000/api/v1'
+  (process.env.FASTAPI_URL ?? 'http://127.0.0.1:8000/api/v1').trim()
 
 export const DEFAULT_ANALYTICS_INDICATOR_ID =
   process.env.NEXT_PUBLIC_DEFAULT_ANALYTICS_INDICATOR_ID ??

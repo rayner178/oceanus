@@ -1,4 +1,5 @@
 import json
+import uuid
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status, Request
@@ -28,6 +29,10 @@ from app.modules.ingestion.schemas import (
     ZoneRead,
     StreamObservationIngest,
     StreamObservationRead,
+    CampanaMonitoreoCreate,
+    CampanaMonitoreoRead,
+    TransectoObservacionCreate,
+    TransectoObservacionRead,
 )
 from app.modules.ingestion.service import IngestionService
 
@@ -60,6 +65,18 @@ async def list_sites(
 ) -> list[SiteRead]:
     try:
         return await service.list_sites(skip, limit, current_user)
+    except (IngestionNotFoundError, IngestionValidationError, IngestionFileError) as exc:
+        _raise_ingestion_http_error(exc)
+
+
+@router.get("/sites/{site_id}", response_model=SiteRead, status_code=status.HTTP_200_OK)
+async def get_site(
+    site_id: str,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: IngestionService = Depends(get_ingestion_service),
+) -> SiteRead:
+    try:
+        return await service.get_site(site_id, current_user)
     except (IngestionNotFoundError, IngestionValidationError, IngestionFileError) as exc:
         _raise_ingestion_http_error(exc)
 
@@ -592,5 +609,95 @@ async def export_observations(
 
     import io
     return StreamingResponse(generate(), media_type="text/csv", headers={"Content-Disposition": "attachment; filename=observations.csv"})
+
+
+# ── CampanaMonitoreo Endpoints ──────────────────────────────────────────────
+@router.get("/campanas", response_model=list[CampanaMonitoreoRead], status_code=status.HTTP_200_OK)
+async def list_campanas(
+    skip: int = 0,
+    limit: int = 100,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: IngestionService = Depends(get_ingestion_service),
+) -> list[CampanaMonitoreoRead]:
+    try:
+        return await service.list_campanas(skip, limit, current_user)
+    except (IngestionNotFoundError, IngestionValidationError, IngestionFileError) as exc:
+        _raise_ingestion_http_error(exc)
+
+
+@router.get("/campanas/{id}", response_model=CampanaMonitoreoRead, status_code=status.HTTP_200_OK)
+async def get_campana(
+    id: uuid.UUID,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: IngestionService = Depends(get_ingestion_service),
+) -> CampanaMonitoreoRead:
+    try:
+        return await service.get_campana(str(id), current_user)
+    except (IngestionNotFoundError, IngestionValidationError, IngestionFileError) as exc:
+        _raise_ingestion_http_error(exc)
+
+
+@router.post("/campanas", response_model=CampanaMonitoreoRead, status_code=status.HTTP_201_CREATED)
+async def create_campana(
+    payload: CampanaMonitoreoCreate,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: IngestionService = Depends(get_ingestion_service),
+) -> CampanaMonitoreoRead:
+    try:
+        return await service.create_campana(payload, current_user)
+    except (IngestionNotFoundError, IngestionValidationError, IngestionFileError) as exc:
+        _raise_ingestion_http_error(exc)
+
+
+@router.put("/campanas/{id}", response_model=CampanaMonitoreoRead, status_code=status.HTTP_200_OK)
+async def update_campana(
+    id: uuid.UUID,
+    payload: CampanaMonitoreoCreate,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: IngestionService = Depends(get_ingestion_service),
+) -> CampanaMonitoreoRead:
+    try:
+        return await service.update_campana(str(id), payload, current_user)
+    except (IngestionNotFoundError, IngestionValidationError, IngestionFileError) as exc:
+        _raise_ingestion_http_error(exc)
+
+
+@router.delete("/campanas/{id}", status_code=status.HTTP_200_OK)
+async def delete_campana(
+    id: uuid.UUID,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: IngestionService = Depends(get_ingestion_service),
+) -> dict[str, str]:
+    try:
+        return await service.delete_campana(str(id), current_user)
+    except (IngestionNotFoundError, IngestionValidationError, IngestionFileError) as exc:
+        _raise_ingestion_http_error(exc)
+
+
+# ── TransectoObservacion Endpoints ──────────────────────────────────────────
+@router.post("/transectos", response_model=TransectoObservacionRead, status_code=status.HTTP_201_CREATED)
+async def create_transecto(
+    payload: TransectoObservacionCreate,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: IngestionService = Depends(get_ingestion_service),
+) -> TransectoObservacionRead:
+    try:
+        return await service.create_transecto(payload, current_user)
+    except (IngestionNotFoundError, IngestionValidationError, IngestionFileError) as exc:
+        _raise_ingestion_http_error(exc)
+
+
+@router.get("/campanas/{campana_id}/transectos", response_model=list[TransectoObservacionRead], status_code=status.HTTP_200_OK)
+async def list_transectos_by_campana(
+    campana_id: uuid.UUID,
+    skip: int = 0,
+    limit: int = 100,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: IngestionService = Depends(get_ingestion_service),
+) -> list[TransectoObservacionRead]:
+    try:
+        return await service.list_transectos_by_campana(str(campana_id), skip, limit, current_user)
+    except (IngestionNotFoundError, IngestionValidationError, IngestionFileError) as exc:
+        _raise_ingestion_http_error(exc)
 
 

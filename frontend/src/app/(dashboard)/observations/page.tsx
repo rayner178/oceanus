@@ -135,7 +135,7 @@ export default function ObservationsPage() {
       header: 'Valor',
       render: (row: Observation) => (
         <span className="text-sm font-bold text-gray-900 bg-gray-50 px-2.5 py-1 rounded-lg border border-gray-100">
-          {row.value !== null ? row.value.toFixed(2) : '-'}
+          {row.value !== null ? Number(row.value).toFixed(2) : '-'}
         </span>
       )
     },

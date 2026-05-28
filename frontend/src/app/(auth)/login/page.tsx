@@ -6,7 +6,7 @@ import { useMutation } from '@tanstack/react-query'
 import { Shield } from 'lucide-react'
 
 function LoginForm() {
-  const [organizationSlug, setOrganizationSlug] = useState('blue-ocean-cons') // Default to our seeded organization slug
+  const [organizationSlug, setOrganizationSlug] = useState('fundemar') // Default to our seeded organization slug
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -106,7 +106,7 @@ function LoginForm() {
                 type="text"
                 required
                 className="appearance-none relative block w-full px-3.5 py-2.5 border border-gray-200 placeholder-gray-400 text-gray-900 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#0F6E56] focus:border-[#0F6E56] text-sm bg-gray-50/30 transition-all"
-                placeholder="ej: blue-ocean-cons"
+                placeholder="ej: fundemar"
                 value={organizationSlug}
                 onChange={(e) => setOrganizationSlug(e.target.value)}
               />
@@ -122,7 +122,7 @@ function LoginForm() {
                 type="email"
                 required
                 className="appearance-none relative block w-full px-3.5 py-2.5 border border-gray-200 placeholder-gray-400 text-gray-900 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#0F6E56] focus:border-[#0F6E56] text-sm bg-gray-50/30 transition-all"
-                placeholder="cientifico@blueocean.org"
+                placeholder="cientifico@fundemar.org"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />

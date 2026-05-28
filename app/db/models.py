@@ -4,6 +4,7 @@ from app.modules.catalog import models as catalog_models
 from app.modules.ingestion import models as ingestion_models
 from app.modules.organizations import models as organizations_models
 from app.modules.users import models as users_models
+from app.modules.charts import models as charts_models
 
 __all__ = [
     "analytics_models",
@@ -12,4 +13,6 @@ __all__ = [
     "ingestion_models",
     "organizations_models",
     "users_models",
+    "charts_models",
 ]
+

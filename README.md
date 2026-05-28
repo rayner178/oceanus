@@ -1,136 +1,160 @@
-# Marine Monitoring Platform Backend
+# Oceanus — Plataforma de Monitoreo Ambiental y Conservación Marina
 
-Backend scaffold and production-ready architecture for a multi-tenant environmental monitoring platform for marine conservation NGOs.
+Oceanus es una plataforma de software SaaS multi-inquilino (*multi-tenant*) de alto rendimiento diseñada para ONGs y centros de investigación dedicados a la conservación marina en el Caribe. Su arquitectura basada en un **monolito modular** en el backend y un puente **BFF (Backend-For-Frontend)** en Next.js ofrece un entorno robusto, seguro y altamente escalable para el almacenamiento, análisis e inteligencia predictiva de variables físicas y ecológicas.
 
-The project is built as a modular monolith with FastAPI, PostgreSQL, and TimescaleDB. It is designed to support multiple organizations, heterogeneous environmental data, strict tenant isolation, and asynchronous heavy data ingestion.
+---
 
-## Current Status
+## 🛠️ Arquitectura y Tecnologías Clave
 
-**Architectural Foundation Complete.** The system has successfully implemented its core scaffolding:
-- Multi-tenant domain structure with `organizations` as the tenant root, strictly isolated via composite foreign keys and JWT validation.
-- Module boundaries for `auth`, `users`, `catalog`, `ingestion`, `analytics`, and `organizations`.
-- PostgreSQL + TimescaleDB schema active for time-series observations.
-- Robust Authentication flow leveraging passlib (bcrypt) and isolated JWT claims.
-- Asynchronous heavy ingestion pipeline utilizing Redis and ARQ (Async Redis Queue) to parse Gigabytes of data without blocking the API.
+```mermaid
+graph TD
+    UI[Frontend: Next.js 16 - Tailwind CSS - Recharts] -->|BFF Route Handlers| BFF[APIs BFF /api/*]
+    BFF -->|JWT con Organización ID| API[Backend: FastAPI]
+    API -->|Consultas Asíncronas SQL| DB[(TimescaleDB - PostgreSQL)]
+    API -->|Control de Sesiones y Tareas| Cache[(Redis)]
+    Cache -->|Procesamiento Pesado| WRK[Background Worker: ARQ]
+    WRK -->|Compilación de Reportes| R_ENG[R Script Runner Engine]
+```
 
-## Tech Stack
+### 1. Backend (FastAPI + TimescaleDB)
+*   **Aislamiento Multi-Tenant Estricto:** Toda la base de datos está segregada mediante `organization_id` a nivel de consultas SQL para asegurar que ninguna organización pueda acceder, ver o modificar datos de otra.
+*   **Series de Tiempo Ecológicas (TimescaleDB):** La tabla `transectos_observacion` está estructurada como una **hypertable de TimescaleDB** particionada de forma óptima en intervalos de tiempo de **3 meses**. Cuenta con un índice compuesto multivariado en `(sitio_id, indicator_id, fecha_medicion)` para búsquedas de series de tiempo instantáneas.
+*   **Procesamiento Asíncrono (Redis + ARQ):** Los archivos masivos se ingieren en segundo plano sin bloquear el hilo principal de la API.
+*   **Endurecimiento de Seguridad:**
+    *   Control de inactividad de sesión (expira a los 30 minutos de inactividad).
+    *   Tiempo absoluto de sesión (cierre obligatorio a las 8 horas).
+    *   Límite de sesiones activas concurrentes (FIFO, máximo 10 por usuario).
+    *   Lista negra de tokens en tiempo real mediante Redis.
 
-- `FastAPI`
-- `SQLAlchemy` + async sessions
-- `PostgreSQL`
-- `TimescaleDB`
-- `Redis` + `ARQ` (Background Workers)
-- `Alembic`
-- `Docker Compose`
+### 2. Frontend & BFF (Next.js 16)
+*   **Next.js 16 & Turbopack:** Rendimiento de compilación ultrarrápido y carga optimizada de componentes.
+*   **Capa BFF (Backend-For-Frontend):** Los manejadores de ruta de Next.js actúan como puente seguro entre el navegador y el backend de FastAPI, encapsulando credenciales y tokens JWT en cookies HttpOnly seguras.
+*   **Estilo Minimalista Premium:** Paleta de colores armoniosa basada en el tono de acento Teal (`#0F6E56`), tipografía Inter de Google Fonts, y bordes redondeados suaves de `12px` con estados ecológicos dinámicos (Normal, Advertencia, Crítico, Sin Datos).
+*   **Visualización Científica Avanzada (Recharts)**: Los perfiles detallados de sitios muestran series temporales con **Intervalos de Confianza del 95% (IC 95%)** calculados dinámicamente mediante una banda sombreada de dispersión térmica ($\pm 1.96 \times \text{Desviación Estándar}$).
 
-## Architecture Overview
+### 3. Inteligencia y Modelado de IA Ecológica
+*   **Predictor de Blanqueamiento de Coral (DHW):** Cálculo acumulado de semanas de calentamiento (Degree Heating Weeks) a partir de umbrales climatológicos de temperatura máxima promedio mensual (MMM).
+*   **Calculador de Calidad del Agua (WQI):** Índice matemático que evalúa parámetros fisicoquímicos clasificados (Excelente, Buena, Pobre, Muy Pobre) y dispara alertas ecológicas en tiempo real.
+*   **Estimador Interactivo de Carbono Azul:** Simulador dinámico con sliders que calcula el secuestro anual e histórico de CO₂ en hectáreas de manglares y pastos marinos restaurados en el Caribe.
 
-- **Architecture style:** modular monolith, microservices-ready.
-- **Layering inside each module:** `api -> service -> repository -> models/schemas`.
-- **Tenant model:** strict `organization_id` scoping at the database level.
-- **Time-series storage:** `observations` hypertable in TimescaleDB.
-- **Background Processing:** ARQ Workers handle CPU-intensive tasks like CSV/Excel parsing.
+### 4. Módulo de Informes Científicos (R Engine)
+*   **Lógica Científica en R:** Los reportes son procesados por un runner asíncrono que ejecuta scripts de R y compila salidas en HTML Plotly/Leaflet, PDF o PNG.
+*   **Aislamiento y Sanitización:**
+    *   Los archivos HTML interactivos se sanitizan mediante `bleach` en el backend, restringiendo scripts únicamente a CDNs de confianza (`cdn.plot.ly`, `cdnjs.cloudflare.com`, `cdn.jsdelivr.net`).
+    *   Se cargan en la interfaz dentro de un `<iframe>` con aislamiento sandboxed estricto (`sandbox="allow-scripts"`).
+    *   **Descargas Seguras:** Firmas criptográficas temporales HMAC-SHA256 con validez de 1 hora.
 
-More detail lives in [docs/ARCHITECTURE_AND_RUNBOOK.md](docs/ARCHITECTURE_AND_RUNBOOK.md).
+### 5. Geofencing y Validación GPS
+*   **Bounding Box RD:** Validación geográfica estricta para el territorio dominicano. Cualquier sitio ingresado fuera de las coordenadas geográficas de la República Dominicana (**Lat 17.5 a 20.0** y **Lon -72.0 a -68.0**) es rechazado automáticamente en la ingesta.
 
-## Project Structure
+---
+
+## 📂 Estructura del Proyecto
 
 ```text
 .
-|-- app/
-|   |-- api/
-|   |-- core/
-|   |-- db/
-|   |-- main.py           # FastAPI entrypoint
-|   |-- worker.py         # ARQ Background Worker entrypoint
-|   `-- modules/
-|       |-- analytics/
-|       |-- auth/
-|       |-- catalog/
-|       |-- ingestion/
-|       |-- organizations/
-|       `-- users/
-|-- docs/
-|   |-- ARCHITECTURE_AND_RUNBOOK.md
-|   |-- API_EXAMPLES.md
-|   `-- migration_strategy.md
-|-- migrations/
-|-- scripts/
-|-- docker-compose.yml
-|-- Dockerfile
-`-- pyproject.toml
+├── app/                  # Código fuente del Backend (FastAPI)
+│   ├── api/              # Enrutador de API global y middlewares
+│   ├── core/             # Configuraciones globales, seguridad y email
+│   ├── db/               # Sesión e inicialización de la Base de Datos
+│   └── modules/          # Arquitectura modular limpia
+│       ├── analytics/    # Reglas de alerta, eventos e inteligencia predictiva IA
+│       ├── auth/         # Autenticación, JWT, rotación y sesiones
+│       ├── catalog/      # Especies observadas, indicadores y metodologías
+│       ├── charts/       # Módulo científico de informes de R, firma y sanitización
+│       ├── ingestion/    # Sitios marinos, sensores, campañas y transectos
+│       ├── organizations/# Gestión de inquilinos (Tenants)
+│       └── users/        # Miembros, roles y estatus
+├── docs/                 # Documentación técnica, API e Integración con R
+├── frontend/             # Código fuente del Frontend (Next.js 16)
+│   └── src/
+│       ├── app/          # Rutas de frontend (Dashboard, Analytics, Sites)
+│       │   └── api/      # BFF Route Handlers (Página intermedia segura)
+│       └── components/   # Sistema de diseño y componentes de UI
+├── migrations/           # Migraciones de base de datos con Alembic (PostGIS/TimescaleDB)
+├── scripts/              # Plantillas R y scripts de siembra de datos (Seed)
+│   └── R/                # Plantillas científicas de reportes R (.R)
+└── docker-compose.yml    # Orquestación de contenedores Docker
 ```
 
-## Core Modules
+---
 
-### `organizations`
-- tenant root for each NGO
-- organization identity, settings, and tenant boundary
+## 🚀 Inicialización y Uso Local
 
-### `auth`
-- strict login, refresh, and request tenant context
-- authentication-aware tenant scoping embedded in JWTs
+La plataforma cuenta con un entorno automatizado preparado para levantar las imágenes de forma instantánea.
 
-### `users`
-- tenant-scoped users, roles, and assignments
+### 1. Levantar el Entorno en Windows (Recomendado)
+El proyecto incluye un script automatizado `iniciar.bat` que libera de forma preventiva los puertos de red ocupados, limpia contenedores anteriores, levanta el stack en Docker/WSL2, ejecuta todas las migraciones de base de datos y siembra los datos demo para que todo funcione sin intervención manual.
 
-### `catalog`
-- methodologies, indicators, units
-- shared scientific vocabulary per organization
+Solo ejecuta en tu terminal de Windows:
+```cmd
+iniciar.bat
+```
 
-### `ingestion`
-- datasets and ingestion jobs
-- sites, stations, and sensors
-- manual data submission
-- async CSV / Excel upload pipeline (Redis + Worker)
+### 2. Levantar Manualmente (Docker Compose)
+Si prefieres inicializar el stack de forma manual paso a paso:
 
-### `analytics`
-- aggregations, alert rules, alert events
-
-## Local Development
-
-### 1. Environment configuration
-Copy the example environment file:
 ```bash
+# 1. Copiar configuración de variables
 cp .env.example .env
+
+# 2. Levantar contenedores
+docker compose up -d
+
+# 3. Aplicar migraciones seguras en la base de datos
+docker compose exec api alembic upgrade head
+
+# 4. Sembrar datos científicos de prueba y tenants
+docker compose exec api env PYTHONPATH=/app python scripts/seed_data.py
 ```
 
-### 2. Start the stack (API, DB, Redis, Worker)
+*   **Frontend en:** [http://localhost:3000](http://localhost:3000)
+*   **Backend API en:** [http://localhost:8000/api/v1](http://localhost:8000/api/v1)
+
+---
+
+## 🔑 Credenciales de Acceso (Entorno Local)
+
+La base de datos cuenta con múltiples perfiles precargados para los tenants del ecosistema marino dominicano:
+
+### **Organización Principal: FUNDEMAR (Slug: `fundemar`)**
+*   **Usuario Científico:** `cientifico@fundemar.org` / `Scientist2024!`
+    *   *Permisos ideales para visualización científica, simulación de Carbono Azul, predicción de blanqueamiento y visualización de gráficos.*
+*   **Usuario Administrador:** `admin@fundemar.org` / `Admin2024!`
+    *   *Acceso total, configuración de la plataforma, roles y miembros de la organización.*
+
+### **Organización Colaboradora: TNC (Slug: `tnc`)**
+*   **Socio de TNC:** `tnc@cooperacion.org` / `Partner2024!`
+
+---
+
+## 🧪 Pruebas Automatizadas
+
+El proyecto tiene una suite exhaustiva de **54 pruebas** de integración y unitarias que validan el comportamiento multi-tenant, la seguridad criptográfica, las hypertables y las reglas geográficas:
+
 ```bash
-docker compose up -d --build
-```
-API base URL: `http://localhost:8000/api/v1`
+# Ejecutar toda la suite de pruebas del backend
+docker compose exec api pytest
 
-### 3. Run migrations manually
-```bash
-docker compose run --rm migrate alembic upgrade head
+# Ejecutar con detalles del catálogo e ingesta científica
+docker compose exec api pytest tests/integration/test_monitorea_ingestion.py -v
 ```
 
-## Platform Roadmap (What Is Still Missing)
+---
 
-The structural architecture is complete. The following checklist outlines the necessary steps to evolve this backend into a fully-fledged SaaS product.
+## 📈 Guía R para Científicos (Resumen)
+Para exportar gráficos desde su entorno local de R directamente a Oceanus:
 
-### 🛠️ Phase 1: Unmock Core CRUD Modules
-Currently, some secondary modules return placeholder data. They must be wired to their respective DB repositories:
-- [ ] **Organizations Module:** Connect real CRUD for creating and managing NGOs.
-- [ ] **Users Module:** Connect real CRUD for user creation, roles, and invitations.
-- [ ] **Catalog Module:** Implement real endpoints for registering `Sensors`, `Indicators`, and `MarineSites`.
-- [ ] **Email Service:** Integrate an SMTP client (e.g., AWS SES, Sendgrid) for invites and password resets.
-
-### 📊 Phase 2: Analytics & Alerting Engine
-- [ ] **Continuous Aggregates:** Write SQL in TimescaleDB to auto-calculate daily/monthly averages.
-- [ ] **Analytics Module:** Unmock `get_metric_series` to read from materialized views for dashboard charts.
-- [ ] **Alert Engine:** Implement a cron job in ARQ to evaluate alert rules against incoming time-series data.
-- [ ] **Data Export:** Create an endpoint allowing scientists to download their filtered datasets as a `.zip`/`.csv`.
-
-### 💻 Phase 3: Frontend Application
-- [ ] **Client Framework:** Initialize a frontend repository (Next.js / Vue).
-- [ ] **SuperAdmin Panel:** For platform owners to manage billing and tenant ONGs.
-- [ ] **NGO Dashboard:** Interactive time-series charts (Recharts / ECharts).
-- [ ] **Ingestion UI:** Drag & drop interface for dataset uploads with real-time polling of ARQ Job progress.
-
-### 🚀 Phase 4: DevOps & Production
-- [ ] **CI/CD Pipelines:** GitHub Actions for automated `pytest` and Docker image builds.
-- [ ] **Infrastructure as Code (IaC):** Terraform scripts for AWS ECS, RDS (TimescaleDB), and ElastiCache (Redis).
-- [ ] **Data Retention Policies:** Apply TimescaleDB rules to archive data older than 10 years.
-- [ ] **Observability:** Install Sentry (error tracking) and Prometheus/Grafana (Worker memory monitoring).
+1.  **PNG Estático (ggplot2):**
+    ```R
+    library(ggplot2)
+    p <- ggplot(data, aes(x=fecha, y=temperatura)) + geom_line(color="#0F6E56")
+    ggsave("temperatura.png", plot=p, width=12, height=6, dpi=300)
+    ```
+2.  **HTML Interactivo (Plotly):**
+    ```R
+    library(plotly)
+    p_interactive <- ggplotly(p)
+    htmlwidgets::saveWidget(p_interactive, "temperatura.html", selfcontained=TRUE)
+    ```
+    *(Consulte la guía completa en [docs/r-integration.md](docs/r-integration.md) para automatizar la subida mediante la librería `httr2` utilizando tokens Bearer).*

@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react'
 import { Settings, Shield, User, Building, Database } from 'lucide-react'
 
 export default function SettingsPage() {
-  const [user, setUser] = useState<{ full_name: string; email: string; roles: string[]; organization_name?: string } | null>(null)
+  const [user, setUser] = useState<{ full_name: string; email: string; roles: string[] } | null>(null)
 
   useEffect(() => {
     async function loadUser() {
@@ -12,7 +12,7 @@ export default function SettingsPage() {
         const res = await fetch('/api/auth/me')
         if (res.ok) {
           const data = await res.json()
-          setUser({ ...data, organization_name: "Blue Ocean Conservation" })
+          setUser(data)
         }
       } catch (err) {
         console.error('Error loading user in settings:', err)
@@ -65,31 +65,46 @@ export default function SettingsPage() {
         </div>
 
         {/* Organization settings card */}
-        <div className="bg-white p-6 rounded-[12px] shadow-[0_1px_3px_rgba(0,0,0,0.03)] border border-gray-100 flex flex-col gap-4">
-          <h3 className="text-xs font-bold text-gray-800 uppercase tracking-wider flex items-center gap-2 border-b border-gray-100 pb-3">
-            <Building className="w-4 h-4 text-[#0F6E56]" />
-            Organización (Tenant)
-          </h3>
-          <div className="space-y-3">
-            <div>
-              <span className="text-[10px] text-gray-400 font-bold uppercase block">Nombre de Organización</span>
-              <span className="text-xs font-semibold text-gray-800 block mt-1">
-                {user?.organization_name || 'Blue Ocean Conservation'}
-              </span>
-            </div>
-            <div>
-              <span className="text-[10px] text-gray-400 font-bold uppercase block">Slug Workspace</span>
-              <span className="text-xs font-semibold text-gray-800 block mt-1">blue-ocean-cons</span>
-            </div>
-            <div>
-              <span className="text-[10px] text-gray-400 font-bold uppercase block">Seguridad & Encriptación</span>
-              <div className="flex items-center gap-2 mt-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#1D9E75]"></span>
-                <span className="text-xs text-gray-600 font-semibold">Encriptación de Datos Personales Activa (Fernet RSA)</span>
+        {(() => {
+          const getOrgInfo = (email?: string) => {
+            if (!email) return { name: 'Cargando...', slug: '...' }
+            if (email.includes('@fundemar.org')) {
+              return { name: 'FUNDEMAR', slug: 'fundemar' }
+            } else if (email.includes('@cooperacion.org')) {
+              return { name: 'TNC - The Nature Conservancy', slug: 'tnc' }
+            }
+            return { name: 'Organización Colaboradora', slug: 'colaboradora' }
+          }
+          const org = getOrgInfo(user?.email)
+          
+          return (
+            <div className="bg-white p-6 rounded-[12px] shadow-[0_1px_3px_rgba(0,0,0,0.03)] border border-gray-100 flex flex-col gap-4">
+              <h3 className="text-xs font-bold text-gray-800 uppercase tracking-wider flex items-center gap-2 border-b border-gray-100 pb-3">
+                <Building className="w-4 h-4 text-[#0F6E56]" />
+                Organización (Tenant)
+              </h3>
+              <div className="space-y-3">
+                <div>
+                  <span className="text-[10px] text-gray-400 font-bold uppercase block">Nombre de Organización</span>
+                  <span className="text-xs font-semibold text-gray-800 block mt-1">
+                    {org.name}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-gray-400 font-bold uppercase block">Slug Workspace</span>
+                  <span className="text-xs font-semibold text-gray-800 block mt-1">{org.slug}</span>
+                </div>
+                <div>
+                  <span className="text-[10px] text-gray-400 font-bold uppercase block">Seguridad & Encriptación</span>
+                  <div className="flex items-center gap-2 mt-2">
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#1D9E75]"></span>
+                    <span className="text-xs text-gray-600 font-semibold">Encriptación de Datos Personales Activa (Fernet RSA)</span>
+                  </div>
+                </div>
               </div>
             </div>
-          </div>
-        </div>
+          )
+        })()}
       </div>
     </main>
   )

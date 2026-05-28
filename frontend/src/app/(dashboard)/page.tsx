@@ -123,7 +123,7 @@ export default function Dashboard() {
       // Parse points into formatted chart points
       const points = (data.points || []).map((pt: any) => ({
         bucket: new Date(pt.bucket).toLocaleDateString('es-ES', { month: 'short', day: 'numeric' }),
-        value: parseFloat(pt.value.toFixed(2))
+        value: parseFloat(Number(pt.value).toFixed(2))
       })).reverse() // Order oldest to newest
       
       setMetrics(points)
@@ -276,7 +276,7 @@ export default function Dashboard() {
             </div>
           </div>
 
-          <div className="flex-1 min-h-0 relative">
+          <div className="h-[320px] w-full relative">
             {loadingMetrics ? (
               <div className="absolute inset-0 flex flex-col items-center justify-center bg-white/60">
                 <div className="h-4 bg-gray-100 rounded w-full max-w-[200px] mb-2 animate-pulse"></div>
@@ -287,7 +287,7 @@ export default function Dashboard() {
                 <ErrorState message={errorMetrics} onRetry={loadMetricsSeries} />
               </div>
             ) : (
-              <ResponsiveContainer width="100%" height="100%">
+              <ResponsiveContainer width="100%" height={320}>
                 <LineChart data={metrics} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#F3F4F6" />
                   <XAxis 
@@ -434,9 +434,12 @@ export default function Dashboard() {
                     {(selectedSite.attributes?.status || 'No Data').toUpperCase()}
                   </span>
                 </div>
-                <p className="text-[10px] text-gray-500 font-medium leading-normal mt-2.5">
-                  Estaciones activas transmitiendo lecturas de salinidad y temperatura en tiempo real.
-                </p>
+                <div className="flex justify-between items-center mt-3 pt-2 border-t border-gray-200/50">
+                  <p className="text-[10px] text-gray-500 font-medium">Estaciones transmitiendo en vivo.</p>
+                  <Link href={`/sites/${selectedSite.id}`} className="text-[10px] font-bold text-[#0F6E56] hover:underline cursor-pointer">
+                    Ver perfil →
+                  </Link>
+                </div>
               </>
             ) : (
               <div className="flex items-center justify-center h-full">

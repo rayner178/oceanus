@@ -86,12 +86,21 @@ class UserService:
                 
             await self.repository.session.commit()
             
-            # TODO: Integrate with EmailService here to send the actual invite token/email.
+            if hasattr(self.repository.session, 'scalar'):
+                org_stmt = select(Organization).where(Organization.id == org_id)
+                org = await self.repository.session.scalar(org_stmt)
+                org_name = org.name if org else "MONITOREA Organization"
+            else:
+                org_name = "MONITOREA Organization"
+
+            # Dispatch invitation email via EmailService
+            from app.core.email import EmailService
+            await EmailService.send_invite_email(payload.email, invite_token, org_name)
             
             return {
                 "message": "User invited successfully",
                 "user": UserRead.model_validate(user).model_dump(),
-                "invite_token": invite_token # Only for debug/development
+                "invite_token": invite_token
             }
         except Exception as e:
             await self.repository.session.rollback()

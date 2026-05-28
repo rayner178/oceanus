@@ -231,3 +231,67 @@ class IngestionJob(Base):
     records_persisted: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     requested_by_user_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+
+
+class CampanaMonitoreo(Base):
+    __tablename__ = "campanas_monitoreo"
+    __table_args__ = (
+        UniqueConstraint("organization_id", "id", name="uq_campanas_monitoreo_org_id"),
+        UniqueConstraint("organization_id", "code", name="uq_campanas_monitoreo_org_code"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    code: Mapped[str] = mapped_column(String(100), nullable=False)
+    name: Mapped[str] = mapped_column(String(255), nullable=False)
+    descripcion: Mapped[str | None] = mapped_column(Text, nullable=True)
+    buzo_lider: Mapped[str] = mapped_column(String(255), nullable=False)
+    condiciones_visibilidad: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    fecha_inicio: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    fecha_fin: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    status: Mapped[str] = mapped_column(String(50), nullable=False, default="draft")
+    attributes: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True, onupdate=datetime.utcnow)
+
+
+class TransectoObservacion(Base):
+    __tablename__ = "transectos_observacion"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["organization_id", "campana_id"],
+            ["campanas_monitoreo.organization_id", "campanas_monitoreo.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "sitio_id"],
+            ["marine_sites.organization_id", "marine_sites.id"],
+            ondelete="CASCADE",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "indicator_id"],
+            ["indicators.organization_id", "indicators.id"],
+            ondelete="SET NULL",
+        ),
+        ForeignKeyConstraint(
+            ["organization_id", "especie_id"],
+            ["especies_observadas.organization_id", "especies_observadas.id"],
+            ondelete="SET NULL",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False
+    )
+    campana_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    sitio_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), nullable=False)
+    indicator_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    especie_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), nullable=True)
+    fecha_medicion: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True, nullable=False, index=True)
+    valor_numerico: Mapped[Decimal] = mapped_column(Numeric(18, 6), nullable=False)
+    notas: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, default=datetime.utcnow)
+

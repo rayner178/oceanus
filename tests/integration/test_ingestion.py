@@ -63,21 +63,22 @@ async def test_create_site_validation():
     
     async def mock_create_site(site):
         site.id = uuid4()
+        session.add(site)
         return site
     repo.create_site = mock_create_site
     
     payload = SiteCreate(
         code="SITE-1",
-        name="Lighthouse Reef",
-        region="Belize",
-        latitude=17.3,
-        longitude=-87.5
+        name="Arrecife Norte Test",
+        region="Dominican Republic",
+        latitude=18.5,
+        longitude=-69.8
     )
     
     result = await service.create_site(payload, user)
     assert result.code == "SITE-1"
-    assert result.latitude == 17.3
-    assert result.longitude == -87.5
+    assert result.latitude == 18.5
+    assert result.longitude == -69.8
     assert len(session.added) == 1
     assert isinstance(session.added[0], MarineSite)
     assert session.added[0].organization_id == org_id
@@ -101,6 +102,7 @@ async def test_create_sensor_validation():
     
     async def mock_create_sensor(sensor):
         sensor.id = uuid4()
+        session.add(sensor)
         return sensor
     repo.create_sensor = mock_create_sensor
     

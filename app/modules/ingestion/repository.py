@@ -8,7 +8,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.catalog.models import Indicator, Methodology, Unit
-from app.modules.ingestion.models import Dataset, IngestionJob, MarineSite, Observation, Sensor, MarineZone
+from app.modules.ingestion.models import Dataset, IngestionJob, MarineSite, Observation, Sensor, MarineZone, CampanaMonitoreo, TransectoObservacion
 from app.modules.organizations.models import Organization
 from app.modules.users.models import User
 
@@ -293,5 +293,91 @@ class IngestionRepository:
             .where(MarineZone.organization_id == organization_id)
             .where(func.ST_Contains(MarineZone.geom, ref_geom))
         )
+        result = await self.session.scalars(query)
+        return list(result)
+
+    # CampanaMonitoreo CRUD
+    async def create_campana(self, campana: CampanaMonitoreo) -> CampanaMonitoreo:
+        self.session.add(campana)
+        await self.session.flush()
+        await self.session.refresh(campana)
+        return campana
+
+    async def get_campana(self, organization_id: UUID, campana_id: UUID) -> CampanaMonitoreo | None:
+        query = select(CampanaMonitoreo).where(
+            CampanaMonitoreo.organization_id == organization_id,
+            CampanaMonitoreo.id == campana_id
+        )
+        return await self.session.scalar(query)
+
+    async def get_campana_by_code(self, organization_id: UUID, code: str) -> CampanaMonitoreo | None:
+        query = select(CampanaMonitoreo).where(
+            CampanaMonitoreo.organization_id == organization_id,
+            CampanaMonitoreo.code == code
+        )
+        return await self.session.scalar(query)
+
+    async def list_campanas(self, organization_id: UUID, skip: int = 0, limit: int = 100) -> list[CampanaMonitoreo]:
+        query = select(CampanaMonitoreo).where(
+            CampanaMonitoreo.organization_id == organization_id
+        ).order_by(CampanaMonitoreo.fecha_inicio.desc()).offset(skip).limit(limit)
+        result = await self.session.scalars(query)
+        return list(result)
+
+    async def update_campana(
+        self,
+        organization_id: UUID,
+        campana_id: UUID,
+        name: str | None = None,
+        descripcion: str | None = None,
+        buzo_lider: str | None = None,
+        condiciones_visibilidad: str | None = None,
+        fecha_inicio: datetime | None = None,
+        fecha_fin: datetime | None = None,
+        status: str | None = None
+    ) -> CampanaMonitoreo | None:
+        campana = await self.get_campana(organization_id, campana_id)
+        if not campana:
+            return None
+        if name is not None:
+            campana.name = name
+        if descripcion is not None:
+            campana.descripcion = descripcion
+        if buzo_lider is not None:
+            campana.buzo_lider = buzo_lider
+        if condiciones_visibilidad is not None:
+            campana.condiciones_visibilidad = condiciones_visibilidad
+        if fecha_inicio is not None:
+            campana.fecha_inicio = fecha_inicio
+        if fecha_fin is not None:
+            campana.fecha_fin = fecha_fin
+        if status is not None:
+            campana.status = status
+        campana.updated_at = datetime.utcnow()
+        await self.session.flush()
+        return campana
+
+    async def delete_campana(self, organization_id: UUID, campana_id: UUID) -> bool:
+        campana = await self.get_campana(organization_id, campana_id)
+        if not campana:
+            return False
+        await self.session.delete(campana)
+        await self.session.flush()
+        return True
+
+    # TransectoObservacion CRUD
+    async def create_transecto(self, transecto: TransectoObservacion) -> TransectoObservacion:
+        self.session.add(transecto)
+        await self.session.flush()
+        await self.session.refresh(transecto)
+        return transecto
+
+    async def list_transectos_by_campana(
+        self, organization_id: UUID, campana_id: UUID, skip: int = 0, limit: int = 100
+    ) -> list[TransectoObservacion]:
+        query = select(TransectoObservacion).where(
+            TransectoObservacion.organization_id == organization_id,
+            TransectoObservacion.campana_id == campana_id
+        ).order_by(TransectoObservacion.fecha_medicion.asc()).offset(skip).limit(limit)
         result = await self.session.scalars(query)
         return list(result)

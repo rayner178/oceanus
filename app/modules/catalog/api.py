@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
+import uuid
 
 from app.modules.auth.dependencies import get_current_user
 from app.modules.auth.schemas import AuthenticatedUser
@@ -12,6 +13,8 @@ from app.modules.catalog.schemas import (
     MethodologyRead,
     UnitCreate,
     UnitRead,
+    EspecieObservadaCreate,
+    EspecieObservadaRead,
 )
 from app.modules.catalog.service import CatalogService
 
@@ -77,3 +80,51 @@ async def create_indicator(
     service: CatalogService = Depends(get_catalog_service),
 ) -> IndicatorRead:
     return await service.create_indicator(payload, current_user)
+
+
+@router.get("/especies", response_model=list[EspecieObservadaRead], status_code=status.HTTP_200_OK)
+async def list_especies_observadas(
+    skip: int = 0,
+    limit: int = 100,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: CatalogService = Depends(get_catalog_service),
+) -> list[EspecieObservadaRead]:
+    return await service.list_especies_observadas(skip, limit, current_user)
+
+
+@router.get("/especies/{id}", response_model=EspecieObservadaRead, status_code=status.HTTP_200_OK)
+async def get_especie_observada(
+    id: uuid.UUID,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: CatalogService = Depends(get_catalog_service),
+) -> EspecieObservadaRead:
+    return await service.get_especie_observada(id, current_user)
+
+
+@router.post("/especies", response_model=EspecieObservadaRead, status_code=status.HTTP_201_CREATED)
+async def create_especie_observada(
+    payload: EspecieObservadaCreate,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: CatalogService = Depends(get_catalog_service),
+) -> EspecieObservadaRead:
+    return await service.create_especie_observada(payload, current_user)
+
+
+@router.put("/especies/{id}", response_model=EspecieObservadaRead, status_code=status.HTTP_200_OK)
+async def update_especie_observada(
+    id: uuid.UUID,
+    payload: EspecieObservadaCreate,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: CatalogService = Depends(get_catalog_service),
+) -> EspecieObservadaRead:
+    return await service.update_especie_observada(id, payload, current_user)
+
+
+@router.delete("/especies/{id}", status_code=status.HTTP_200_OK)
+async def delete_especie_observada(
+    id: uuid.UUID,
+    current_user: AuthenticatedUser = Depends(get_current_user),
+    service: CatalogService = Depends(get_catalog_service),
+) -> dict:
+    return await service.delete_especie_observada(id, current_user)
+

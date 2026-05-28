@@ -87,7 +87,7 @@ export function MetricSeriesChart({
           <YAxis 
             stroke="#6b7280" 
             fontSize={12} 
-            tickFormatter={(value) => value.toFixed(1)} 
+            tickFormatter={(value) => Number(value).toFixed(1)} 
             width={40}
           />
           <Tooltip 

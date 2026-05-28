@@ -15,7 +15,9 @@ import {
   Settings, 
   LogOut,
   ChevronDown,
-  Building
+  Building,
+  Shield,
+  Brain
 } from 'lucide-react'
 
 export default function Sidebar() {
@@ -36,6 +38,10 @@ export default function Sidebar() {
             ...userData,
             organization_name: userData.organization_name || userData.organization_slug || 'Mi Organización'
           })
+        } else if (userRes.status === 401) {
+          // Redirect immediately if not authorized (e.g. database was reset)
+          window.location.href = '/login'
+          return
         }
 
         const alertRes = await fetch('/api/alerts/count')
@@ -98,6 +104,11 @@ export default function Sidebar() {
       icon: <LineChart className="w-4 h-4" />
     },
     {
+      name: "IA & Analítica",
+      href: "/analytics",
+      icon: <Brain className="w-4 h-4" />
+    },
+    {
       name: "Alerts",
       href: "/alerts",
       icon: <Bell className="w-4 h-4" />,
@@ -107,6 +118,11 @@ export default function Sidebar() {
       name: "Users",
       href: "/users",
       icon: <Users className="w-4 h-4" />
+    }] : []),
+    ...(user?.roles?.includes('superadmin') ? [{
+      name: "SuperAdmin",
+      href: "/superadmin",
+      icon: <Shield className="w-4 h-4" />
     }] : []),
     {
       name: "Settings",
