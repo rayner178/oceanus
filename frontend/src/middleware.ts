@@ -21,6 +21,7 @@ export function middleware(request: NextRequest) {
 
   // Public routes that don't require authentication
   const isLoginPage = pathname === '/login';
+  const isPublicRoute = pathname.startsWith('/public/');
 
   let isExpired = false;
   if (token) {
@@ -31,7 +32,7 @@ export function middleware(request: NextRequest) {
   }
 
   // If no token or expired token and not on login page → redirect to /login
-  if ((!token || isExpired) && !isLoginPage) {
+  if ((!token || isExpired) && !isLoginPage && !isPublicRoute) {
     const returnUrl = pathname + request.nextUrl.search;
     const loginUrl = new URL('/login', request.url);
     if (returnUrl && returnUrl !== '/') {

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback } from 'react'
+import Link from 'next/link'
 import { useDropzone } from 'react-dropzone'
 import EmptyState from '@/components/ui/EmptyState'
 import ErrorState from '@/components/ui/ErrorState'
@@ -244,13 +245,23 @@ htmlwidgets::saveWidget(ggplotly(p), "plot.html")
           <p className="text-xs text-gray-400 font-semibold mt-1">Biblioteca y análisis visual integrado desde R y ggplot2</p>
         </div>
         
-        <button
-          onClick={() => setShowUploadModal(true)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-[#0F6E56] hover:bg-[#0c5744] active:bg-[#094132] rounded-lg transition-colors shadow-sm cursor-pointer"
-        >
-          <Plus className="w-4 h-4" />
-          Subir Gráfico R
-        </button>
+        <div className="flex items-center gap-3">
+          <Link
+            href="/charts/r-reports"
+            className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-[#0F6E56] bg-[#0F6E56]/5 hover:bg-[#0F6E56]/10 border border-[#0F6E56]/20 rounded-lg transition-colors shadow-sm cursor-pointer"
+          >
+            <FileCode className="w-4 h-4" />
+            Generador de Reportes R
+          </Link>
+          
+          <button
+            onClick={() => setShowUploadModal(true)}
+            className="inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold text-white bg-[#0F6E56] hover:bg-[#0c5744] active:bg-[#094132] rounded-lg transition-colors shadow-sm cursor-pointer"
+          >
+            <Plus className="w-4 h-4" />
+            Subir Gráfico R
+          </button>
+        </div>
       </div>
 
       {/* Filter Bar */}

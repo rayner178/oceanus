@@ -17,7 +17,8 @@ import {
   ChevronDown,
   Building,
   Shield,
-  Brain
+  Brain,
+  Globe
 } from 'lucide-react'
 
 export default function Sidebar() {
@@ -128,6 +129,11 @@ export default function Sidebar() {
       name: "Settings",
       href: "/settings",
       icon: <Settings className="w-4 h-4" />
+    },
+    {
+      name: "Informe Donantes",
+      href: "/donor-report",
+      icon: <Globe className="w-4 h-4" />
     }
   ]
 

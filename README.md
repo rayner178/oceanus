@@ -79,6 +79,27 @@ graph TD
 
 ---
 
+## 🌊 Módulo Público de Impacto, Dashboard y Reportes R
+
+El sistema cuenta con tres nuevos módulos de alta fidelidad completamente funcionales e integrados:
+
+### 1. Portal Público de Impacto Ecológico y Social (`/public/impact`)
+*   **Bypass de Autenticación:** Exento de verificación JWT en el Middleware de Next.js.
+*   **14 Componentes Premium:** KPIs animados de conteo rápido, gráficas estadísticas Recharts con intervalos de confianza ($\pm 1.96 \text{ SD}$), semi-donuts de ICA, sparklines térmicos de sensores, y un simulador interactivo de carbono azul.
+*   **Formulario de Compromiso de Donantes:** Conectado con tiers explicativos del impacto de cada monto. Realiza envíos con limitador de tráfico atómico distribuido de 5 mensajes/hora por IP en Redis.
+
+### 2. Panel Administrativo e Integración Embebida (`/donor-report`)
+*   **Visualización en Dashboard:** Integra un `<iframe>` de alta seguridad (`SAMEORIGIN` y `frame-ancestors 'self'`) que carga el portal de impacto directamente en el panel de Next.js 16.
+*   **Formulario de Modificación Base:** Un panel administrativo flotante permite a científicos y administradores ingresar directamente nuevas hectáreas de manglares y pastos marinos. El backend recalcula el total de CO₂ acumulado e **invalida la caché de Redis instantáneamente**, actualizando el portal en tiempo real sin esperas.
+*   **Autenticación Auto-Sanable (BFF):** Si el servidor se reinicia, el BFF detecta y elimina cookies obsoletas de forma segura, rompiendo los bucles infinitos de redirección.
+
+### 3. Generador de Reportes Científicos en R (`/charts/r-reports`)
+*   **Integración de Papers Reales de FUNDEMAR:** Permite compilar y descargar reportes basados en 5 investigaciones oficiales de restauración del Caribe.
+*   **Formatos Científicos:** Exporta en HTML interactivo (Plotly / htmlwidgets), PNG de alta resolución (ggplot2) y PDF formal de impresión.
+*   **Descargas Seguras:** Despacha enlaces firmados criptográficamente mediante firmas temporales HMAC-SHA256 con validez de 1 hora.
+
+---
+
 ## 🚀 Inicialización y Uso Local
 
 La plataforma cuenta con un entorno automatizado preparado para levantar las imágenes de forma instantánea.
@@ -130,11 +151,14 @@ La base de datos cuenta con múltiples perfiles precargados para los tenants del
 
 ## 🧪 Pruebas Automatizadas
 
-El proyecto tiene una suite exhaustiva de **54 pruebas** de integración y unitarias que validan el comportamiento multi-tenant, la seguridad criptográfica, las hypertables y las reglas geográficas:
+El proyecto tiene una suite exhaustiva de **61 pruebas** de integración y unitarias que validan el comportamiento multi-tenant, la seguridad criptográfica, las hypertables, las reglas geográficas y el portal público de impacto:
 
 ```bash
 # Ejecutar toda la suite de pruebas del backend
 docker compose exec api pytest
+
+# Ejecutar pruebas del portal público de impacto y limitador de tráfico
+docker compose exec api pytest tests/integration/test_public.py -v
 
 # Ejecutar con detalles del catálogo e ingesta científica
 docker compose exec api pytest tests/integration/test_monitorea_ingestion.py -v
